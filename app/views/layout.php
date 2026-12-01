@@ -1013,7 +1013,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 function switchSessionAccount(accountId) {
-    fetch('/wuludebirhan/public/api/auth.php?action=switch-account', {
+    fetch('api/auth.php?action=switch-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ account_id: accountId })

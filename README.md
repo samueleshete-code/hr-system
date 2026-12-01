@@ -118,19 +118,19 @@ wuludebrihan/
 │   └── helpers/
 │       └── ResponseHelper.php    # Standardized API responses
 │
-├── public/
-│   ├── index.php                 # Main application page
-│   ├── login.php                 # Login page
-│   ├── logout.php                # Logout handler
-│   ├── setup.php                 # Initial admin setup wizard
-│   ├── assets/
-│   │   ├── css/                  # Stylesheets
-│   │   ├── js/                   # JavaScript files
-│   │   └── images/               # Images and logos
-│   └── api/
-│       ├── auth.php              # Authentication endpoints
-│       ├── members.php           # Member management API
-│       └── ...                   # Other API endpoints
+├── index.php                     # Main application entry point
+├── login.php                     # Login page
+├── logout.php                    # Logout handler
+├── setup.php                     # Initial admin setup wizard
+├── dashboard.php                 # Dashboard
+├── assets/
+│   ├── css/                      # Stylesheets
+│   ├── js/                       # JavaScript files
+│   └── images/                   # Images and logos
+├── api/
+│   ├── auth.php                  # Authentication endpoints
+│   ├── members.php               # Member management API
+│   └── ...                       # Other API endpoints
 │
 ├── database/
 │   └── schema.sql                # Database schema
@@ -319,14 +319,14 @@ mysql -u root wuludebrihan_db < backup_20240101_120000.sql
 
 ### Adding New Pages
 
-1. Create HTML in `/public/`
-2. Create corresponding API endpoint in `/public/api/`
+1. Create PHP page in the project root (`/`)
+2. Create corresponding API endpoint in `/api/`
 3. Add authentication middleware as needed
 4. Follow existing patterns for consistency
 
 ### Adding New API Endpoints
 
-1. Create endpoint in `/public/api/{resource}.php`
+1. Create endpoint in `/api/{resource}.php`
 2. Check authentication/permissions
 3. Use ResponseHelper for standardized responses
 4. Document endpoint behavior

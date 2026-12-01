@@ -7,11 +7,27 @@
 // ── Application path constants ───────────────────────────────────────────────
 define('APP_ROOT',          dirname(dirname(dirname(__FILE__))));
 define('APP_DIR',           APP_ROOT . '/app');
-define('PUBLIC_DIR',        APP_ROOT . '/public');
+define('PUBLIC_DIR',        APP_ROOT);
 define('STORAGE_DIR',       APP_ROOT . '/storage');
 define('PRIVATE_STORAGE_DIR', STORAGE_DIR . '/private');
 define('LOG_DIR',           STORAGE_DIR . '/logs');
 define('UPLOAD_DIR',        PRIVATE_STORAGE_DIR . '/uploads');
+
+// ── Dynamic web base URL (supports root domains and subfolders) ──────────────
+$_docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim(str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT']) ?: $_SERVER['DOCUMENT_ROOT']), '/') : '';
+$_appRootNorm = rtrim(str_replace('\\', '/', APP_ROOT), '/');
+if ($_docRoot !== '' && (strcasecmp($_appRootNorm, $_docRoot) === 0 || stripos($_appRootNorm, $_docRoot . '/') === 0)) {
+    $_baseUrl = substr($_appRootNorm, strlen($_docRoot));
+    $_baseUrl = ($_baseUrl === '' || $_baseUrl === '/') ? '' : '/' . ltrim($_baseUrl, '/');
+} else {
+    $_scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+    if (str_ends_with($_scriptDir, '/api')) {
+        $_scriptDir = substr($_scriptDir, 0, -4);
+    }
+    $_baseUrl = ($_scriptDir === '' || $_scriptDir === '/') ? '' : $_scriptDir;
+}
+define('BASE_URL', $_baseUrl);
+unset($_docRoot, $_appRootNorm, $_scriptDir, $_baseUrl);
 
 // ── Load .env ────────────────────────────────────────────────────────────────
 function loadEnvironment(): void
@@ -129,9 +145,13 @@ unset($_langFile, $_responseFile);
 try {
     \App\Config\Database::getInstance();
 } catch (\Exception $e) {
-    $dbName = getenv('DB_NAME') ?: 'wuludebrihan_db';
-    $dbHost = getenv('DB_HOST') ?: 'localhost';
-    $dbUser = getenv('DB_USER') ?: 'root';
+    $dbName     = getenv('DB_NAME') ?: 'wuludebrihan_db';
+    $dbHost     = getenv('DB_HOST') ?: 'localhost';
+    $dbUser     = getenv('DB_USER') ?: 'root';
+    $schemaPath = APP_ROOT . DIRECTORY_SEPARATOR . 'schema.sql';
+    $envPath    = APP_ROOT . DIRECTORY_SEPARATOR . '.env';
+    $sysCheckUrl = BASE_URL . '/system-check.php';
+    $setupUrl    = BASE_URL . '/setup.php';
 
     $hint = <<<HTML
 <!DOCTYPE html>
@@ -160,13 +180,13 @@ try {
     <li>If database <code>{$dbName}</code> does not exist → click <strong>New</strong>, name it
         <code>{$dbName}</code>, collation <code>utf8mb4_unicode_ci</code>, click <strong>Create</strong>.</li>
     <li>Click the <code>{$dbName}</code> database → click the <strong>Import</strong> tab.</li>
-    <li>Choose file: <code>C:\xampp\htdocs\wuludebirhan\schema.sql</code> → click <strong>Go</strong>.</li>
-    <li>Return to <a href="/wuludebirhan/public/system-check.php">system-check.php</a> to verify.</li>
-    <li>Then visit <a href="/wuludebirhan/public/setup.php">setup.php</a> to create your admin account.</li>
+    <li>Choose file: <code>{$schemaPath}</code> → click <strong>Go</strong>.</li>
+    <li>Return to <a href="{$sysCheckUrl}">system-check.php</a> to verify.</li>
+    <li>Then visit <a href="{$setupUrl}">setup.php</a> to create your admin account.</li>
   </ol>
   <p style="margin-top:16px;font-size:12px;color:#888">
     If MySQL uses a password, set <code>DB_PASS=yourpassword</code> in
-    <code>C:\xampp\htdocs\wuludebirhan\.env</code>
+    <code>{$envPath}</code>
   </p>
 </div></body></html>
 HTML;

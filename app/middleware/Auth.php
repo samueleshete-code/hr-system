@@ -47,7 +47,8 @@ class Auth
             ResponseHelper::unauthorized($message);
         } else {
             // Page request — redirect to login
-            $loginUrl = '/wuludebirhan/public/login.php?redirect=' . urlencode($uri);
+            $baseUrl  = defined('BASE_URL') ? BASE_URL : '';
+            $loginUrl = $baseUrl . '/login.php?redirect=' . urlencode($uri);
             header('Location: ' . $loginUrl);
             exit;
         }
@@ -68,7 +69,8 @@ class Auth
             if ($isApi) {
                 ResponseHelper::forbidden('This action requires administrator privileges');
             } else {
-                header('Location: dashboard.php?error=forbidden');
+                $baseUrl = defined('BASE_URL') ? BASE_URL : '';
+                header('Location: ' . $baseUrl . '/dashboard.php?error=forbidden');
                 exit;
             }
         }
