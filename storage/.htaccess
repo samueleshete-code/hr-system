@@ -1,0 +1,2 @@
+# Deny ALL web access to private storage
+Deny from all

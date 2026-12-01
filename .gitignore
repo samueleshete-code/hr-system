@@ -1,0 +1,54 @@
+# Environment Configuration
+.env
+.env.local
+.env.*.local
+
+# IDE & Editor
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+
+# PHP & Application
+*.php~
+*.php.bak
+.php_cs.cache
+.php-cs-fixer.php_cs
+
+# Composer
+/vendor/
+composer.lock
+
+# Node (if added in future)
+/node_modules/
+npm-debug.log
+yarn-error.log
+
+# Storage & Logs
+/storage/private/*/
+/storage/logs/*.log
+/storage/backups/*.sql
+/storage/sessions/*
+
+# Public uploads (keep structure, not files)
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# Testing
+/tests/.coverage/
+.phpunit.result.cache
+
+# OS Files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Build & Deploy
+/dist/
+/build/
+*.zip
+*.tar.gz

@@ -1,0 +1,48 @@
+# Wuludebrihan Sunday School Management System - Apache Configuration
+
+# Enable mod_rewrite for clean URLs
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /wuludebirhan/
+    
+    # Prevent access to hidden directories and files
+    RewriteRule "^\." - [F]
+    
+    # Deny access to backup, temporary, and system files
+    RewriteRule ~$ - [F]
+    
+    # Block access to /storage directory (private files)
+    RewriteRule ^storage/ - [F]
+    
+    # Block access to /app directory (PHP classes)
+    RewriteRule ^app/ - [F]
+    
+    # Route all requests to public/index.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ public/index.php?url=$1 [QSA,L]
+</IfModule>
+
+# Set default file
+DirectoryIndex index.php public/index.php
+
+# Disable directory listing
+<IfModule mod_autoindex.c>
+    Options -Indexes
+</IfModule>
+
+# Set PHP settings (if needed)
+<IfModule mod_php.c>
+    php_value upload_max_filesize 50M
+    php_value post_max_size 50M
+    php_value max_execution_time 300
+    php_value default_charset utf-8
+</IfModule>
+
+# Security headers
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

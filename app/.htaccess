@@ -1,0 +1,2 @@
+# Deny ALL web access to application classes
+Deny from all
