@@ -12,6 +12,7 @@ use App\Config\Database;
 use App\Services\AuthService;
 
 $user    = Auth::requireLogin();
+Auth::rejectVisitor();
 $db      = Database::getInstance()->getConnection();
 $isAdmin = ($user['user_role'] === 'ADMIN');
 

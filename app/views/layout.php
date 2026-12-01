@@ -144,13 +144,15 @@ $gcDate = date('M j, Y');
 
 // Navigation
 // Resolve role BEFORE building nav (used in the loop below)
-$userRole = $_SESSION['user_role'] ?? 'HR_OFFICER';
-$isAdmin  = ($userRole === 'ADMIN');
+$userRole  = $_SESSION['user_role'] ?? 'HR_OFFICER';
+$isAdmin   = ($userRole === 'ADMIN');
+$isVisitor = ($userRole === 'VISITOR');
 
 // All possible nav items — visibility controlled below by role + permissions
 $allNavItems = [
     'dashboard'  => [$_nav['nav']['dashboard'],  'dashboard.php',       '📊', null],
     'members'    => [$_nav['nav']['members'],     'members-list.php',    '👥', 'members.view'],
+    'deceased'   => [($_lang === 'en') ? 'Deceased Members' : 'በእረፍተ ስጋ የተለዩ', 'deceased-members.php', '🕊️', 'members.view'],
     'register'   => [$_nav['nav']['register'],    'register-member.php', '➕', 'members.create'],
     'profile'    => [$_nav['nav']['profile'],     'member-profile.php',  '👤', 'members.view'],
     'reports'    => [$_nav['nav']['reports'],     'reports.php',         '📋', 'reports.export'],
@@ -160,6 +162,7 @@ $allNavItems = [
     'approvals'  => [$_nav['nav']['approvals'],   'approvals.php',       '✅', 'leaves.approve'],
     'hrstaff'    => [$_nav['nav']['hrstaff'],     'hr-staff.php',        '⚙️', null],  // always visible
     'settings'   => [$_nav['nav']['settings'],    'settings.php',        '🛠️', null],  // admin only handled below
+    'manual'     => [($_lang === 'en') ? 'System Manual (PDF)' : 'የሲስተም መመሪያ (PDF)', 'system-manual.php', '📖', null],
 ];
 
 // Build the final nav items list for this user
@@ -167,6 +170,13 @@ $navItems = [];
 $hrPermissions = $_SESSION['permissions'] ?? [];
 foreach ($allNavItems as $key => $item) {
     [$label, $url, $icon, $permRequired] = $item;
+    if ($isVisitor) {
+        // Visitor ONLY sees the Attendance page
+        if ($key === 'attendance') {
+            $navItems[$key] = [$label, $url, $icon];
+        }
+        continue;
+    }
     if ($isAdmin) {
         // Admin sees everything
         $navItems[$key] = [$label, $url, $icon];
@@ -879,6 +889,10 @@ html[data-theme="dark"] .id-card-face .text-muted {
                 <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(230,201,142,0.25); border:1px solid rgba(230,201,142,0.45); color:var(--gold); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:20px; text-transform:uppercase; letter-spacing:0.6px;">
                     👑 <?php echo ($_lang === 'en') ? 'Super Admin' : 'ዋና አስተዳዳሪ'; ?>
                 </span>
+            <?php elseif ($isVisitor): ?>
+                <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(16,185,129,0.22); border:1px solid rgba(16,185,129,0.45); color:#a7f3d0; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:20px; text-transform:uppercase; letter-spacing:0.6px;">
+                    👁️ <?php echo ($_lang === 'en') ? 'Visitor (View & Report)' : 'ጎብኚ (Visitor)'; ?>
+                </span>
             <?php else: ?>
                 <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(100,180,255,0.18); border:1px solid rgba(100,180,255,0.35); color:#a8d4ff; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:20px; text-transform:uppercase; letter-spacing:0.6px;">
                     👤 <?php echo ($_lang === 'en') ? 'HR Officer' : 'HR ባለሙያ'; ?>
@@ -920,7 +934,8 @@ html[data-theme="dark"] .id-card-face .text-muted {
                 <button type="button" class="btn <?php echo ($_lang === 'en') ? 'btn-wb-primary active' : 'btn-wb-outline'; ?>" id="btnLangEn" onclick="setLanguage('en')">English</button>
             </div>
 
-            <!-- Notification Bell Dropdown -->
+            <!-- Notification Bell Dropdown (Admin & HR only) -->
+            <?php if (!$isVisitor): ?>
             <div class="dropdown">
                 <button class="btn btn-light border position-relative rounded-circle p-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 38px; height: 38px;">
                     <i class="bi bi-bell-fill text-secondary"></i>
@@ -970,6 +985,7 @@ html[data-theme="dark"] .id-card-face .text-muted {
                     </li>
                 </ul>
             </div>
+            <?php endif; ?>
         </div>
     </header>
 
@@ -1059,6 +1075,7 @@ function navigateTo(page) {
     const pageMap = {
         dashboard: 'dashboard.php',
         members: 'members-list.php',
+        deceased: 'deceased-members.php',
         register: 'register-member.php',
         profile: 'member-profile.php',
         reports: 'reports.php',
@@ -1067,7 +1084,8 @@ function navigateTo(page) {
         formfields: 'form-fields.php',
         approvals: 'approvals.php',
         hrstaff: 'hr-staff.php',
-        settings: 'settings.php'
+        settings: 'settings.php',
+        manual: 'system-manual.php'
     };
     if (pageMap[page]) {
         window.location.href = pageMap[page];

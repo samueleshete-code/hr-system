@@ -9,9 +9,13 @@ require_once __DIR__ . '/app/config/bootstrap.php';
 use App\Services\AuthService;
 use App\Middleware\RateLimit;
 
-// Already logged in → go to dashboard
+// Already logged in → go to appropriate landing page
 if (isset($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    if (($_SESSION['user_role'] ?? '') === 'VISITOR') {
+        header('Location: attendance.php');
+    } else {
+        header('Location: dashboard.php');
+    }
     exit;
 }
 
@@ -22,13 +26,12 @@ $loggedOut = isset($_GET['logged_out']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email    = trim($_POST['email']    ?? '');
     $password = trim($_POST['password'] ?? '');
+    $roleHint = trim($_POST['role_hint'] ?? 'admin');
 
     if (!$email) {
-        $error = 'ኢሜይሉን ያስገቡ (Email is required)';
+        $error = 'መለያ ስም ወይም ኢሜይል ያስገቡ (Username or email is required)';
     } elseif (!$password) {
         $error = 'ይለፍ ቃሉን ያስገቡ (Password is required)';
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $error = 'ትክክለኛ ኢሜይል ያስገቡ (Invalid email format)';
     } else {
         // Rate limiting
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
@@ -62,17 +65,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $authService = new AuthService();
 
-            // Try admin first, then HR officer
-            $loggedInUser = $authService->loginAdmin($email, $password)
-                         ?? $authService->loginHR($email, $password);
+            // Authenticate according to role hint (with safe fallbacks)
+            if ($roleHint === 'visitor') {
+                $loggedInUser = $authService->loginVisitor($email, $password)
+                             ?? $authService->loginAdmin($email, $password)
+                             ?? $authService->loginHR($email, $password);
+            } else {
+                $loggedInUser = $authService->loginAdmin($email, $password)
+                             ?? $authService->loginHR($email, $password)
+                             ?? $authService->loginVisitor($email, $password);
+            }
 
             if ($loggedInUser) {
                 // Clear rate-limit counters on success
                 unset($_SESSION[$rateLimitKey], $_SESSION[$emailLimitKey]);
-                header('Location: dashboard.php');
+                if (($loggedInUser['role'] ?? '') === 'VISITOR') {
+                    header('Location: attendance.php');
+                } else {
+                    header('Location: dashboard.php');
+                }
                 exit;
             } else {
-                $error = 'ኢሜይሉ ወይም ይለፍ ቃሉ ትክክል አይደለም። (Invalid email or password)';
+                $error = 'መለያ ስም/ኢሜይል ወይም ይለፍ ቃሉ ትክክል አይደለም። (Invalid username/email or password)';
             }
         }
     }
@@ -351,22 +365,27 @@ if ($logoFilename && file_exists(__DIR__ . '/uploads/branding/' . $logoFilename)
 
         <!-- Role selection pills -->
         <div class="role-pills">
-            <div class="role-pill active" id="pillAdmin" onclick="selectRole('admin')">
+            <div class="role-pill <?php echo (($_POST['role_hint'] ?? 'admin') === 'admin') ? 'active' : ''; ?>" id="pillAdmin" onclick="selectRole('admin')">
                 <span class="role-icon">👑</span>
                 <strong>Administrator</strong>
                 <span class="role-label">ዋና አስተዳዳሪ</span>
             </div>
-            <div class="role-pill" id="pillHr" onclick="selectRole('hr')">
+            <div class="role-pill <?php echo (($_POST['role_hint'] ?? '') === 'hr') ? 'active' : ''; ?>" id="pillHr" onclick="selectRole('hr')">
                 <span class="role-icon">👤</span>
                 <strong>HR Officer</strong>
                 <span class="role-label">HR ባለሙያ</span>
             </div>
+            <div class="role-pill <?php echo (($_POST['role_hint'] ?? '') === 'visitor') ? 'active' : ''; ?>" id="pillVisitor" onclick="selectRole('visitor')">
+                <span class="role-icon">👁️</span>
+                <strong>Visitor</strong>
+                <span class="role-label">ጎብኚ (Attendance)</span>
+            </div>
         </div>
-        <input type="hidden" name="role_hint" id="roleHint" value="admin">
+        <input type="hidden" name="role_hint" id="roleHint" value="<?php echo htmlspecialchars($_POST['role_hint'] ?? 'admin'); ?>">
 
         <div class="form-group">
-            <label for="email">ኢሜይል (Email)</label>
-            <input type="email" id="email" name="email" required
+            <label for="email" id="emailLabel">መለያ ስም / ኢሜይል (Username / Email)</label>
+            <input type="text" id="email" name="email" required
                    autocomplete="username"
                    placeholder="admin@wuludebrihan.org"
                    value="<?php echo htmlspecialchars($_POST['email'] ?? 'admin@wuludebrihan.org'); ?>"
@@ -395,12 +414,27 @@ if ($logoFilename && file_exists(__DIR__ . '/uploads/branding/' . $logoFilename)
 function selectRole(role) {
     document.getElementById('pillAdmin').classList.toggle('active', role === 'admin');
     document.getElementById('pillHr').classList.toggle('active', role === 'hr');
+    document.getElementById('pillVisitor').classList.toggle('active', role === 'visitor');
     document.getElementById('roleHint').value = role;
     var emailInput = document.getElementById('email');
+    var passInput  = document.getElementById('password');
+    var emailLabel = document.getElementById('emailLabel');
+
     if (role === 'admin') {
+        emailLabel.textContent = 'ኢሜይል (Admin Email)';
         emailInput.placeholder = 'admin@wuludebrihan.org';
-    } else {
+        if (emailInput.value === '') emailInput.value = 'admin@wuludebrihan.org';
+        if (passInput.value === '')  passInput.value  = 'admin@wuludebrihan';
+    } else if (role === 'hr') {
+        emailLabel.textContent = 'ኢሜይል (HR Email)';
         emailInput.placeholder = 'hr.officer@wuludebrihan.org';
+        if (emailInput.value === 'admin@wuludebrihan.org') emailInput.value = '';
+        if (passInput.value === 'admin@wuludebrihan') passInput.value = '';
+    } else {
+        emailLabel.textContent = 'የጎብኚ መለያ ስም (Visitor Username)';
+        emailInput.placeholder = 'visitor_username';
+        if (emailInput.value === 'admin@wuludebrihan.org') emailInput.value = '';
+        if (passInput.value === 'admin@wuludebrihan') passInput.value = '';
     }
 }
 

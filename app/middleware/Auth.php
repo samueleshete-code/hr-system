@@ -25,6 +25,20 @@ class Auth
             self::handleUnauthenticated('Session expired or invalid. Please login again.');
         }
 
+        // Enforce live Active status & permissions for Visitor accounts
+        if (($_SESSION['user_role'] ?? '') === 'VISITOR') {
+            $visitor = $authService->getVisitorById((string)($_SESSION['user_id'] ?? ''));
+            if (!$visitor || ($visitor['status'] ?? '') !== 'Active') {
+                $authService->logout();
+                self::handleUnauthenticated('Visitor account has been deactivated by Administrator.');
+            }
+            $_SESSION['user_name'] = $visitor['full_name'];
+            $_SESSION['visitor_permissions'] = [
+                'attendance.view'     => (bool)$visitor['can_view_attendance'],
+                'attendance.download' => (bool)$visitor['can_download_report'],
+            ];
+        }
+
         return [
             'user_id'    => $_SESSION['user_id'],
             'user_name'  => $_SESSION['user_name'],
@@ -142,5 +156,33 @@ class Auth
     public static function isHR()
     {
         return isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'HR_OFFICER';
+    }
+
+    /**
+     * Check if user is Visitor
+     */
+    public static function isVisitor()
+    {
+        return isset($_SESSION['user_role']) && $_SESSION['user_role'] === 'VISITOR';
+    }
+
+    /**
+     * Block Visitor from accessing non-attendance pages or write APIs
+     */
+    public static function rejectVisitor(string $message = 'Visitors can only view and download attendance reports.'): void
+    {
+        if (($_SESSION['user_role'] ?? '') !== 'VISITOR') {
+            return;
+        }
+        $uri = $_SERVER['REQUEST_URI'] ?? '';
+        $isApi = str_contains($uri, '/api/')
+            || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+        if ($isApi) {
+            ResponseHelper::forbidden($message);
+        } else {
+            $baseUrl = defined('BASE_URL') ? BASE_URL : '';
+            header('Location: ' . $baseUrl . '/attendance.php?error=visitor_restricted');
+            exit;
+        }
     }
 }

@@ -21,6 +21,14 @@ $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? 'list';
 $id = $_GET['id'] ?? null;
 
+// Visitors may only read member list/search metadata needed by attendance.php
+if (($user['user_role'] ?? '') === 'VISITOR') {
+    $canView = !empty($_SESSION['visitor_permissions']['attendance.view']);
+    if ($method !== 'GET' || !in_array($action, ['list', 'search'], true) || !$canView) {
+        ResponseHelper::forbidden('Visitors only have read-only access to attendance data.');
+    }
+}
+
 try {
     switch ($method) {
         case 'GET':
@@ -358,6 +366,15 @@ function handlePost($action, $id = null)
 
         case 'change-department':
             handleChangeDepartment($targetId, $input);
+            break;
+
+        case 'change-status':
+            handleChangeStatus($targetId, $input);
+            break;
+
+        case 'mark-deceased':
+            $input['status'] = 'Deceased';
+            handleChangeStatus($targetId, $input);
             break;
 
         case 'bulk-delete':
@@ -1216,6 +1233,13 @@ function handleChangeStatus($id, $input)
         ResponseHelper::error('Invalid status', 400);
     }
 
+    $stmtCheck = $db->prepare("SELECT id, full_name, status FROM members WHERE id = ?");
+    $stmtCheck->execute([$id]);
+    $existingMember = $stmtCheck->fetch(\PDO::FETCH_ASSOC);
+    if (!$existingMember) {
+        ResponseHelper::notFound('Member not found');
+    }
+
     $decEth   = !empty($input['deceased_date_eth']) ? trim($input['deceased_date_eth']) : null;
     $decGc    = !empty($input['deceased_date_gc']) ? trim($input['deceased_date_gc']) : null;
     $decNotes = !empty($input['deceased_notes']) ? trim($input['deceased_notes']) : null;
@@ -1229,6 +1253,22 @@ function handleChangeStatus($id, $input)
         $stmt = $db->prepare($sql);
         $stmt->execute([$newStatus, $id]);
     }
+
+    try {
+        $actorId = $_SESSION['user_id'] ?? 'SYSTEM';
+        $actionCode = ($newStatus === 'Deceased') ? 'MEMBER_DECEASED' : 'MEMBER_STATUS_CHANGE';
+        $detail = ($newStatus === 'Deceased')
+            ? "Deceased record saved for {$existingMember['full_name']} ({$id})" . ($decEth ? " [{$decEth}]" : '')
+            : "Status changed for {$existingMember['full_name']} ({$id}): {$existingMember['status']} -> {$newStatus}";
+        (new \App\Services\AuthService())->logAudit(
+            $actionCode,
+            $actorId,
+            $_SESSION['user_role'] ?? 'UNKNOWN',
+            $detail,
+            $_SERVER['REMOTE_ADDR'] ?? 'unknown',
+            $id
+        );
+    } catch (\Exception $e) {}
 
     ResponseHelper::success(null, "Member status changed to $newStatus", 200);
 }

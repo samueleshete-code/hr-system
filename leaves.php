@@ -19,6 +19,7 @@ use App\Config\Database;
 use App\Helpers\EthiopianCalendarHelper;
 
 $user    = Auth::requireLogin();
+Auth::rejectVisitor();
 $db      = Database::getInstance()->getConnection();
 $isAdmin = ($user['user_role'] === 'ADMIN');
 $perms   = $_SESSION['permissions'] ?? [];

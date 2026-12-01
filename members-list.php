@@ -10,6 +10,7 @@ use App\Middleware\Auth;
 use App\Config\Database;
 
 $user    = Auth::requireLogin();
+Auth::rejectVisitor();
 $db      = Database::getInstance()->getConnection();
 $isAdmin = ($user['user_role'] === 'ADMIN');
 
@@ -803,13 +804,204 @@ body, .main-content {
     color: #ffffff;
     border-color: var(--wb-secondary);
 }
+
+/* Directory Sub-Navigation Tabs */
+.wb-subnav-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--wb-border);
+}
+.wb-subnav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--wb-border);
+    background: #ffffff;
+    color: var(--wb-accent);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.18s ease;
+}
+.wb-subnav-tab:hover {
+    background: var(--wb-primary-light);
+    border-color: var(--wb-primary);
+    color: var(--wb-secondary);
+}
+.wb-subnav-tab.active {
+    background: var(--wb-secondary);
+    border-color: var(--wb-secondary);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(139, 69, 19, 0.22);
+}
+.wb-subnav-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(93, 64, 55, 0.1);
+    color: var(--wb-accent);
+}
+.wb-subnav-tab.active .wb-subnav-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+/* Card / List View Toggle & Card Grid */
+.wb-view-toggle {
+    display: inline-flex;
+    background: #f1ece0;
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--wb-border);
+    gap: 3px;
+}
+.btn-view-mode {
+    border: none;
+    background: transparent;
+    color: var(--wb-accent);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.btn-view-mode:hover {
+    background: rgba(139, 69, 19, 0.08);
+}
+.btn-view-mode.active {
+    background: var(--wb-secondary);
+    color: #ffffff;
+}
+.wb-member-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+    gap: 16px;
+    padding: 20px;
+}
+.wb-member-card {
+    background: #ffffff;
+    border: 1px solid var(--wb-border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(93, 64, 55, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.wb-member-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(93, 64, 55, 0.1);
+}
+.wb-member-card.card-deceased {
+    border-top: 4px solid #475569;
+    background: #fbfcfd;
+}
+.wb-member-card.card-incomplete {
+    border-left: 4px solid #ef4444;
+}
+.wb-member-card-head {
+    padding: 10px 14px;
+    background: #fdfbf7;
+    border-bottom: 1px solid var(--wb-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.wb-member-card-body {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+}
+.wb-member-card-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12px;
+}
+.wb-mc-box {
+    background: #faf8f5;
+    border: 1px solid #ede7da;
+    border-radius: 7px;
+    padding: 6px 9px;
+}
+.wb-mc-lbl {
+    font-size: 10.5px;
+    color: #7b6f63;
+    display: block;
+}
+.wb-mc-val {
+    font-weight: 600;
+    color: var(--wb-dark);
+    word-break: break-word;
+}
+.wb-member-card-foot {
+    padding: 10px 14px;
+    background: #fdfbf7;
+    border-top: 1px solid var(--wb-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+html[data-theme="dark"] .wb-subnav-tab {
+    background: #1b1e24;
+    border-color: #2e333d;
+    color: #e6c98e;
+}
+html[data-theme="dark"] .wb-subnav-tab.active {
+    background: #8B4513;
+    border-color: #8B4513;
+    color: #ffffff;
+}
+html[data-theme="dark"] .wb-filter-card,
+html[data-theme="dark"] .wb-table-wrapper,
+html[data-theme="dark"] .wb-member-card {
+    background: #1b1e24;
+    border-color: #2e333d;
+    color: #e6e8ec;
+}
+html[data-theme="dark"] .wb-table-topbar,
+html[data-theme="dark"] .wb-member-card-head,
+html[data-theme="dark"] .wb-member-card-foot,
+html[data-theme="dark"] .wb-pagination-wrap {
+    background: #22262e;
+    border-color: #2e333d;
+}
+html[data-theme="dark"] .wb-mc-box {
+    background: #252a34;
+    border-color: #343a46;
+}
+html[data-theme="dark"] .wb-mc-val {
+    color: #f1f5f9;
+}
+html[data-theme="dark"] .wb-view-toggle {
+    background: #252a34;
+    border-color: #343a46;
+}
+html[data-theme="dark"] .btn-view-mode {
+    color: #e6c98e;
+}
 </style>
 
 
 <!-- =====================================================================
      MARK DECEASED MODAL (Ethiopian Calendar Date & Memorial Notes)
 ====================================================================== -->
-<div class="modal fade" id="markDeceasedModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="markDeceasedModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius: 12px; border:none; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
             <div class="modal-header" style="background: #f8fafc; border-bottom: 2px solid #64748b;">
@@ -831,7 +1023,7 @@ body, .main-content {
                         <label class="form-label small fw-bold text-dark">
                             <?php echo ($lang === 'en') ? 'Date of Passing (Ethiopian Calendar E.C.)' : 'ያረፉበት ቀን (የኢትዮጵያ ዘመን አቆጣጠር)'; ?>
                         </label>
-                        <input type="text" id="decDateEth" class="form-control" placeholder="<?php echo ($lang === 'en') ? 'e.g. ኅዳር 15 ቀን 2019 ዓ.ም' : 'ምሳሌ፡ ኅዳር 15 ቀን 2019 ዓ.ም'; ?>">
+                        <input type="text" id="decDateEth" data-ec-datepicker="1" class="form-control" placeholder="<?php echo ($lang === 'en') ? 'YYYY-MM-DD (E.C.) e.g. 2019-03-15' : 'ምሳሌ፡ 2019-03-15 (ዓ.ም)'; ?>">
                     </div>
 
                     <div class="mb-2">
@@ -855,6 +1047,20 @@ body, .main-content {
             </form>
         </div>
     </div>
+</div>
+
+<!-- Sub-Navigation Tabs: All Members & Deceased Memorial Page -->
+<div class="wb-subnav-tabs">
+    <a href="members-list.php" class="wb-subnav-tab <?php echo ($status !== 'Deceased') ? 'active' : ''; ?>">
+        <i class="bi bi-people-fill"></i>
+        <span><?php echo ($lang === 'en') ? 'All Members Directory' : 'የአባላት ማውጫ'; ?></span>
+        <span class="wb-subnav-badge"><?php echo max(0, (int)($globalStats['total'] ?? 0) - (int)($globalStats['archived'] ?? 0)); ?></span>
+    </a>
+    <a href="deceased-members.php" class="wb-subnav-tab <?php echo ($status === 'Deceased') ? 'active' : ''; ?>">
+        <i class="bi bi-heartbreak-fill"></i>
+        <span><?php echo ($lang === 'en') ? 'Deceased Members (Memorial)' : 'በእረፍተ ስጋ የተለዩ አባላት'; ?></span>
+        <span class="wb-subnav-badge"><?php echo (int)($globalStats['deceased'] ?? 0); ?></span>
+    </a>
 </div>
 
 <!-- Page Header Bar -->
@@ -964,7 +1170,7 @@ body, .main-content {
             <i class="bi bi-exclamation-triangle-fill"></i>
         </div>
     </a>
-    <a href="members-list.php?status=Deceased" class="card-wb kpi-card text-decoration-none" style="border-left: 4px solid #64748b;">
+    <a href="deceased-members.php" class="card-wb kpi-card text-decoration-none" style="border-left: 4px solid #64748b;">
         <div class="kpi-info">
             <div class="kpi-label text-secondary fw-bold"><?php echo htmlspecialchars($t['stat_deceased'] ?? 'በእረፍተ ስጋ የተለዩ'); ?></div>
             <div class="kpi-val" style="color: #475569;"><?php echo (int)($globalStats['deceased'] ?? 0); ?></div>
@@ -1037,6 +1243,21 @@ body, .main-content {
     </form>
 </div>
 
+<?php if ($status === 'Deceased'): ?>
+    <div class="alert alert-secondary d-flex align-items-center justify-content-between p-3 mb-4 rounded-3 shadow-sm border-0" style="background-color: #f1f5f9; color: #1e293b; border-left: 5px solid #475569 !important;">
+        <div class="d-flex align-items-center gap-3">
+            <i class="bi bi-peace fs-3 text-secondary"></i>
+            <div>
+                <strong style="font-size: 14.5px;"><?php echo ($lang === 'en') ? 'Deceased Members View (በእረፍተ ስጋ የተለዩ)' : 'በእረፍተ ስጋ የተለዩ አባላት ማውጫ'; ?></strong>
+                <div style="font-size: 12.5px;"><?php echo ($lang === 'en') ? 'Switch between Card and List view below, or open the dedicated Deceased Memorial page.' : 'ከታች በካርድ ወይም በዝርዝር (Card / List) መመልከት ወይም ሙሉ የመታሰቢያ ገጹን መክፈት ይችላሉ።'; ?></div>
+            </div>
+        </div>
+        <a href="deceased-members.php" class="btn btn-sm btn-dark fw-bold text-nowrap ms-2">
+            <i class="bi bi-window-fullscreen me-1"></i> <?php echo ($lang === 'en') ? 'Open Memorial Page' : 'የመታሰቢያ ገጽ ክፈት'; ?>
+        </a>
+    </div>
+<?php endif; ?>
+
 <!-- Table Container -->
 <div class="wb-table-wrapper">
     <div class="wb-table-topbar">
@@ -1044,6 +1265,14 @@ body, .main-content {
             <?php echo htmlspecialchars($t['showing']); ?> <strong><?php echo count($members); ?></strong> <?php echo htmlspecialchars($t['of']); ?> <strong><?php echo $total; ?></strong> <?php echo htmlspecialchars($t['members_text']); ?>
         </span>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="wb-view-toggle" role="group" aria-label="View Mode">
+                <button type="button" class="btn-view-mode" id="btnDirViewList" onclick="setDirectoryView('list')">
+                    <i class="bi bi-list-ul"></i> <span><?php echo ($lang === 'en') ? 'List' : 'ዝርዝር'; ?></span>
+                </button>
+                <button type="button" class="btn-view-mode" id="btnDirViewCard" onclick="setDirectoryView('card')">
+                    <i class="bi bi-grid-3x3-gap-fill"></i> <span><?php echo ($lang === 'en') ? 'Card' : 'ካርድ'; ?></span>
+                </button>
+            </div>
             <?php if ($isAdmin && !empty($members)): ?>
                 <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" id="btnToggleMarkAll" onclick="toggleMarkAllRows()">
                     <i class="bi bi-check2-square me-1"></i> <span id="markAllBtnText"><?php echo ($lang === 'en') ? 'Select All' : 'ሁሉንም ምረጥ (Select All)'; ?></span>
@@ -1073,7 +1302,7 @@ body, .main-content {
             <?php endif; ?>
         </div>
     <?php else: ?>
-        <div class="table-responsive">
+        <div class="table-responsive" id="dirListView">
             <table class="table-wb">
                 <thead>
                     <tr>
@@ -1210,6 +1439,130 @@ body, .main-content {
             </table>
         </div>
 
+        <!-- Card View Grid -->
+        <div class="wb-member-cards-grid" id="dirCardView" style="display: none;">
+            <?php foreach ($members as $m): ?>
+                <?php
+                $missingFields = [];
+                if (empty($m['phone'])) $missingFields[] = 'Phone';
+                if (empty($m['gender'])) $missingFields[] = 'Gender';
+                if (empty($m['current_class'])) $missingFields[] = 'Class';
+                if (empty($m['christian_name'])) $missingFields[] = 'Christian Name';
+                if (empty($m['department'])) $missingFields[] = 'Department';
+                $isIncomplete = count($missingFields) > 0;
+                $isDeceased = ($m['status'] === 'Deceased');
+                ?>
+                <div class="wb-member-card <?php echo $isDeceased ? 'card-deceased' : ($isIncomplete ? 'card-incomplete' : ''); ?>">
+                    <div class="wb-member-card-head">
+                        <span class="badge-wb-id"><?php echo htmlspecialchars($m['id']); ?></span>
+                        <?php if ($m['status'] === 'Active'): ?>
+                            <span class="badge-status-active"><i class="bi bi-check-circle-fill"></i> <?php echo htmlspecialchars($t['active']); ?></span>
+                        <?php elseif ($m['status'] === 'Inactive'): ?>
+                            <span class="badge-status-inactive"><i class="bi bi-dash-circle-fill"></i> <?php echo htmlspecialchars($t['inactive']); ?></span>
+                        <?php elseif ($isDeceased): ?>
+                            <span class="badge-status-deceased"><i class="bi bi-peace"></i> <?php echo ($lang === 'en') ? 'Deceased' : 'በእረፍተ ስጋ'; ?></span>
+                        <?php else: ?>
+                            <span class="badge-status-archived"><i class="bi bi-archive-fill"></i> <?php echo htmlspecialchars($m['status']); ?></span>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="wb-member-card-body">
+                        <div class="member-name-block">
+                            <div class="avatar-circle" style="width:48px;height:48px;font-size:15px;">
+                                <?php if (!empty($m['photo_path'])): ?>
+                                    <img src="api/photo.php?id=<?php echo urlencode($m['id']); ?>" alt="<?php echo htmlspecialchars($m['full_name']); ?>">
+                                <?php else: ?>
+                                    <?php echo htmlspecialchars(getInitials($m['full_name'], $m['gender'] ?? 'Male')); ?>
+                                <?php endif; ?>
+                            </div>
+                            <div class="member-text-wrap" style="min-width:0;">
+                                <a href="member-profile.php?id=<?php echo urlencode($m['id']); ?>" style="font-size:14.5px;">
+                                    <?php echo htmlspecialchars($m['full_name']); ?>
+                                </a>
+                                <?php if (!empty($m['christian_name'])): ?>
+                                    <span class="christian-sub">
+                                        <i class="bi bi-bookmark-fill" style="color: var(--wb-primary); font-size: 10px;"></i>
+                                        <?php echo ($lang === 'en') ? 'Christian: ' : 'ክርስትና፡ '; ?><?php echo htmlspecialchars($m['christian_name']); ?>
+                                    </span>
+                                <?php endif; ?>
+                                <?php if ($isIncomplete && !$isDeceased): ?>
+                                    <div class="incomplete-pill" title="<?php echo htmlspecialchars(implode(', ', $missingFields)); ?>">
+                                        <i class="bi bi-exclamation-triangle-fill"></i> <?php echo ($lang === 'en') ? 'Incomplete' : 'ያልተሟላ'; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <div class="wb-member-card-meta">
+                            <?php if ($isDeceased): ?>
+                                <div class="wb-mc-box" style="grid-column: 1 / -1; background: #f1f5f9; border-color: #cbd5e1;">
+                                    <span class="wb-mc-lbl"><?php echo ($lang === 'en') ? 'Date of Passing (E.C.)' : 'ያረፉበት ቀን (ኢ.ዓ)'; ?></span>
+                                    <span class="wb-mc-val"><?php echo !empty($m['deceased_date_eth']) ? htmlspecialchars($m['deceased_date_eth']) : '—'; ?></span>
+                                </div>
+                            <?php else: ?>
+                                <div class="wb-mc-box">
+                                    <span class="wb-mc-lbl"><?php echo htmlspecialchars($t['col_phone']); ?></span>
+                                    <span class="wb-mc-val" style="font-family: 'Inter', monospace;"><?php echo htmlspecialchars($m['phone'] ?: '—'); ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <div class="wb-mc-box">
+                                <span class="wb-mc-lbl"><?php echo htmlspecialchars($t['col_gender']); ?></span>
+                                <span class="wb-mc-val">
+                                    <?php if ($m['gender'] === 'Male'): ?>
+                                        <?php echo htmlspecialchars($t['gender_m']); ?>
+                                    <?php elseif ($m['gender'] === 'Female'): ?>
+                                        <?php echo htmlspecialchars($t['gender_f']); ?>
+                                    <?php else: ?>
+                                        —
+                                    <?php endif; ?>
+                                </span>
+                            </div>
+                            <div class="wb-mc-box">
+                                <span class="wb-mc-lbl"><?php echo htmlspecialchars($t['col_class']); ?></span>
+                                <span class="wb-mc-val"><?php echo htmlspecialchars($m['current_class'] ?: '—'); ?></span>
+                            </div>
+                            <div class="wb-mc-box" style="grid-column: 1 / -1;">
+                                <span class="wb-mc-lbl"><?php echo htmlspecialchars($t['col_dept']); ?></span>
+                                <span class="wb-mc-val"><?php echo htmlspecialchars($m['department'] ?: '—'); ?></span>
+                            </div>
+                            <?php if ($isDeceased && !empty($m['deceased_notes'])): ?>
+                                <div class="wb-mc-box" style="grid-column: 1 / -1; border-left: 3px solid var(--wb-primary);">
+                                    <span class="wb-mc-lbl"><?php echo ($lang === 'en') ? 'Memorial Notes' : 'የመታሰቢያ ማስታወሻ'; ?></span>
+                                    <span class="wb-mc-val fw-normal"><?php echo nl2br(htmlspecialchars($m['deceased_notes'])); ?></span>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="wb-member-card-foot">
+                        <a href="member-profile.php?id=<?php echo urlencode($m['id']); ?>" class="btn btn-sm btn-wb-outline" style="font-size: 12px; padding: 4px 10px;">
+                            <i class="bi bi-eye-fill"></i> <?php echo htmlspecialchars($t['btn_view']); ?>
+                        </a>
+                        <div class="actions-cell">
+                            <?php if ($isAdmin): ?>
+                                <a href="member-profile.php?id=<?php echo urlencode($m['id']); ?>&edit=1"
+                                   class="btn-action-icon" title="<?php echo htmlspecialchars($t['btn_edit']); ?>">
+                                    <i class="bi bi-pencil-fill"></i>
+                                </a>
+                                <button type="button" class="btn-action-icon btn-action-archive"
+                                        title="<?php echo htmlspecialchars($t['btn_archive']); ?>"
+                                        onclick="archiveMember('<?php echo htmlspecialchars($m['id']); ?>','<?php echo htmlspecialchars(addslashes($m['full_name'])); ?>')">
+                                    <i class="bi bi-archive-fill"></i>
+                                </button>
+                                <?php if (!$isDeceased): ?>
+                                    <button type="button" class="btn-action-icon" style="color: #475569;"
+                                            title="<?php echo ($lang === 'en') ? 'Mark as Deceased (በእረፍተ ስጋ)' : 'በእረፍተ ስጋ መዝግብ'; ?>"
+                                            onclick="openMarkDeceasedModal('<?php echo htmlspecialchars($m['id']); ?>','<?php echo htmlspecialchars(addslashes($m['full_name'])); ?>')">
+                                        <i class="bi bi-heartbreak"></i>
+                                    </button>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+
         <?php if ($pages > 1): ?>
             <div class="wb-pagination-wrap">
                 <span style="font-size: 12.5px; color: #6c757d;">
@@ -1250,6 +1603,7 @@ body, .main-content {
 </div>
 
 <script>
+window.IS_EN = ('<?php echo $lang; ?>' === 'en');
 function archiveMember(id, name) {
     const isEn = '<?php echo $lang; ?>' === 'en';
     const confirmMsg = isEn 
@@ -1440,6 +1794,51 @@ async function submitMarkDeceased(e) {
         btn.disabled = false;
     }
 }
+
+function setDirectoryView(mode, skipPersist) {
+    const view = (mode === 'card') ? 'card' : 'list';
+    const listEl = document.getElementById('dirListView');
+    const cardEl = document.getElementById('dirCardView');
+    const btnList = document.getElementById('btnDirViewList');
+    const btnCard = document.getElementById('btnDirViewCard');
+
+    if (listEl && cardEl) {
+        listEl.style.display = (view === 'list') ? 'block' : 'none';
+        cardEl.style.display = (view === 'card') ? 'grid' : 'none';
+    }
+    if (btnList && btnCard) {
+        btnList.classList.toggle('active', view === 'list');
+        btnCard.classList.toggle('active', view === 'card');
+    }
+
+    // Hide table-only bulk select controls when in Card view
+    ['btnToggleMarkAll', 'btnDeleteSelected', 'btnDeleteAllMembers'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = (view === 'list') ? '' : 'none';
+    });
+
+    if (!skipPersist) {
+        try { localStorage.setItem('wb_members_dir_view', view); } catch (e) {}
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const isDeceasedFilter = <?php echo ($status === 'Deceased') ? 'true' : 'false'; ?>;
+    let initial = 'list';
+    if (isDeceasedFilter) {
+        initial = 'card';
+    } else {
+        try { initial = localStorage.getItem('wb_members_dir_view') || 'list'; } catch (e) { initial = 'list'; }
+    }
+    setDirectoryView(initial, true);
+
+    const decModalEl = document.getElementById('markDeceasedModal');
+    if (decModalEl) {
+        decModalEl.addEventListener('hidden.bs.modal', function() {
+            if (window.EcDatePicker) window.EcDatePicker.closePopup();
+        });
+    }
+});
 
 </script>
 

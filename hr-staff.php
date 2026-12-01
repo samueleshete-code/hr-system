@@ -12,10 +12,14 @@ use App\Config\Database;
 use App\Services\AuthService;
 
 $user    = Auth::requireLogin();
+Auth::rejectVisitor();
 $db      = Database::getInstance()->getConnection();
 $isAdmin = ($user['user_role'] === 'ADMIN');
 $lang    = $_SESSION['language'] ?? 'am';
 $isEn    = ($lang === 'en');
+
+$authSvc = new AuthService();
+$authSvc->ensureVisitorsTable();
 
 // ── 1. Fetch Administrator Account Info ──────────────────────────────────────
 $admin = [];
@@ -34,6 +38,18 @@ try {
 } catch (\Exception $e) {
     $hrOfficers = [];
 }
+
+// ── 2b. Fetch Visitor Accounts ───────────────────────────────────────────────
+$visitors = [];
+try {
+    $vStmt = $db->query("SELECT * FROM visitors ORDER BY FIELD(status,'Active','Inactive'), full_name ASC");
+    $visitors = $vStmt->fetchAll() ?: [];
+} catch (\Exception $e) {
+    $visitors = [];
+}
+$totalVisitors    = count($visitors);
+$activeVisitors   = count(array_filter($visitors, fn($v) => ($v['status'] ?? '') === 'Active'));
+$inactiveVisitors = $totalVisitors - $activeVisitors;
 
 // ── 3. Selected HR Officer & Permissions Matrix ──────────────────────────────
 $selectedHrId = $_GET['hr_id'] ?? ($hrOfficers[0]['id'] ?? '');
@@ -811,6 +827,9 @@ body, .main-content {
             <button class="btn-wb-primary" onclick="openAddHrModal()">
                 <i class="bi bi-person-plus-fill"></i> <span data-i18n="btn_add_hr"><?php echo $isEn ? '+ Add HR Officer' : '+ አዲስ HR ጨምር'; ?></span>
             </button>
+            <button class="btn-wb-outline" onclick="openAddVisitorModal()">
+                <i class="bi bi-eye-fill"></i> <span><?php echo $isEn ? '+ Add Visitor' : '+ አዲስ ጎብኚ (Visitor)'; ?></span>
+            </button>
             <button class="btn-wb-gold" onclick="openEditAdminModal()">
                 <i class="bi bi-pencil-fill"></i> <span data-i18n="btn_edit_own_profile"><?php echo $isEn ? 'Edit My Info' : 'መረጃዬን አስተካክል'; ?></span>
             </button>
@@ -1113,6 +1132,157 @@ body, .main-content {
     </div>
 </div>
 
+<!-- ── ROW 1.5: VISITOR ACCOUNTS & ATTENDANCE ACTIVITY CONTROL (ADMIN CONTROLLED) ── -->
+<div class="card-wb" id="visitorsSection" style="margin-bottom:24px;">
+    <div class="card-wb-header">
+        <h3>
+            <i class="bi bi-person-workspace" style="color:#0f766e;"></i>
+            <span><?php echo $isEn ? 'Visitor Accounts & Attendance Activity Control' : 'የጎብኚዎች (Visitors) መለያ እና የአቴንዳንስ እንቅስቃሴ ቁጥጥር'; ?></span>
+            <span class="badge-tag" style="background:#d1fae5; color:#065f46;"><?php echo $activeVisitors; ?> <?php echo $isEn ? 'active' : 'ንቁ'; ?> / <?php echo $totalVisitors; ?></span>
+        </h3>
+        <?php if ($isAdmin): ?>
+            <button class="btn-wb-primary btn-sm" onclick="openAddVisitorModal()">
+                <i class="bi bi-plus-circle-fill"></i> <?php echo $isEn ? '+ New Visitor' : '+ አዲስ ጎብኚ'; ?>
+            </button>
+        <?php endif; ?>
+    </div>
+
+    <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 14px; font-size:12px; color:#166534; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
+        <i class="bi bi-info-circle-fill fs-6"></i>
+        <span>
+            <?php echo $isEn
+                ? 'Visitors can ONLY view attendance profiles and download/print attendance reports on the Attendance page. They cannot mark or change attendance. Admin sets username, password, active status, and allowed activities below.'
+                : 'ጎብኚዎች (Visitors) በአቴንዳንስ ገጽ ላይ የአቴንዳንስ ፕሮፋይል ማየት እና ሪፖርት ማውረድ ብቻ ይችላሉ፤ አቴንዳንስ መሙላት ወይም መቀየር አይችሉም። መለያ ስም፣ ይለፍ ቃል እና ሁሉንም እንቅስቃሴዎች ዋና አስተዳዳሪው ከዚህ በታች ይቆጣጠራል።'; ?>
+        </span>
+    </div>
+
+    <div style="margin-bottom:14px;">
+        <input type="text" id="visitorSearchInput" class="search-input-wb" placeholder="<?php echo $isEn ? 'Search visitors by name, username, phone...' : '🔍 ጎብኚ በስም፣ መለያ ስም ወይም ስልክ ፈልግ...'; ?>" onkeyup="filterVisitorTable()">
+    </div>
+
+    <?php if (empty($visitors)): ?>
+        <div style="text-align:center; padding:32px 16px; color:#8c7b6c;">
+            <i class="bi bi-eye-slash" style="font-size:36px; color:#d1c7bc; display:block; margin-bottom:8px;"></i>
+            <div style="font-weight:600; font-size:14px;"><?php echo $isEn ? 'No Visitor accounts created yet' : 'ምንም የጎብኚ (Visitor) መለያ አልተፈጠረም'; ?></div>
+            <p style="font-size:12px; margin-top:4px;"><?php echo $isEn ? 'Click "+ New Visitor" to create a visitor username and password.' : 'መለያ ስም እና ይለፍ ቃል ለመስጠት "+ አዲስ ጎብኚ" የሚለውን ይጫኑ።'; ?></p>
+        </div>
+    <?php else: ?>
+        <div class="table-responsive-wb">
+            <table class="table-wb" id="visitorTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th><?php echo $isEn ? 'Visitor Name' : 'የጎብኚ ስም'; ?></th>
+                        <th><?php echo $isEn ? 'Username' : 'መለያ ስም (Username)'; ?></th>
+                        <th><?php echo $isEn ? 'Password' : 'ይለፍ ቃል'; ?></th>
+                        <th><?php echo $isEn ? 'Active Status' : 'የመለያ ሁኔታ'; ?></th>
+                        <th><?php echo $isEn ? 'View Attendance Profile' : 'አቴንዳንስ ፕሮፋይል እይታ'; ?></th>
+                        <th><?php echo $isEn ? 'Download Report' : 'ሪፖርት ማውረድ'; ?></th>
+                        <th><?php echo $isEn ? 'Last Login' : 'መጨረሻ የገቡበት'; ?></th>
+                        <?php if ($isAdmin): ?><th><?php echo $isEn ? 'Actions' : 'ተግባራት'; ?></th><?php endif; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php $vi = 1; foreach ($visitors as $v):
+                        $vActive = ($v['status'] === 'Active');
+                        $vCanView = !empty($v['can_view_attendance']);
+                        $vCanDl   = !empty($v['can_download_report']);
+                    ?>
+                        <tr data-search="<?php echo htmlspecialchars(strtolower($v['full_name'] . ' ' . $v['username'] . ' ' . ($v['phone'] ?? '') . ' ' . ($v['notes'] ?? ''))); ?>">
+                            <td style="font-weight:600; color:#8c7b6c;"><?php echo $vi++; ?></td>
+                            <td>
+                                <strong style="color:var(--wb-accent); display:block; font-size:13px;"><?php echo htmlspecialchars($v['full_name']); ?></strong>
+                                <?php if (!empty($v['phone'])): ?>
+                                    <span style="font-size:11px; color:#8c7b6c;"><i class="bi bi-telephone"></i> <?php echo htmlspecialchars($v['phone']); ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($v['notes'])): ?>
+                                    <div style="font-size:11px; color:#6b5744;"><?php echo htmlspecialchars($v['notes']); ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <span style="font-family:monospace; font-size:12px; font-weight:700; color:#0f766e;">
+                                    <i class="bi bi-person-badge me-1"></i><?php echo htmlspecialchars($v['username']); ?>
+                                </span>
+                            </td>
+                            <td>
+                                <span style="letter-spacing:3px; font-size:13px; color:#8c7b6c;">••••••••</span>
+                            </td>
+                            <td>
+                                <?php if ($isAdmin): ?>
+                                    <label class="switch-wb" title="<?php echo $isEn ? 'Activate / Deactivate Visitor' : 'አንቃ / አቦዝን'; ?>">
+                                        <input type="checkbox" <?php echo $vActive ? 'checked' : ''; ?>
+                                               onchange="toggleVisitorControl('<?php echo htmlspecialchars($v['id']); ?>', 'status', this.checked ? 'Active' : 'Inactive', this)">
+                                        <span class="slider-wb"></span>
+                                    </label>
+                                    <span class="badge-status <?php echo $vActive ? 'badge-status-active' : 'badge-status-inactive'; ?> ms-1">
+                                        <?php echo $vActive ? 'Active' : 'Inactive'; ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge-status <?php echo $vActive ? 'badge-status-active' : 'badge-status-inactive'; ?>">
+                                        <?php echo $vActive ? 'Active' : 'Inactive'; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <label class="switch-wb">
+                                    <input type="checkbox" <?php echo $vCanView ? 'checked' : ''; ?> <?php echo $isAdmin ? '' : 'disabled'; ?>
+                                           onchange="toggleVisitorControl('<?php echo htmlspecialchars($v['id']); ?>', 'can_view_attendance', this.checked ? 1 : 0, this)">
+                                    <span class="slider-wb"></span>
+                                </label>
+                            </td>
+                            <td>
+                                <label class="switch-wb">
+                                    <input type="checkbox" <?php echo $vCanDl ? 'checked' : ''; ?> <?php echo $isAdmin ? '' : 'disabled'; ?>
+                                           onchange="toggleVisitorControl('<?php echo htmlspecialchars($v['id']); ?>', 'can_download_report', this.checked ? 1 : 0, this)">
+                                    <span class="slider-wb"></span>
+                                </label>
+                            </td>
+                            <td style="font-size:11.5px; color:#7d6b5c; white-space:nowrap;">
+                                <?php echo !empty($v['last_login_at']) ? htmlspecialchars(substr($v['last_login_at'], 0, 16)) : ($isEn ? 'Never' : 'ገና አልገቡም'); ?>
+                            </td>
+                            <?php if ($isAdmin): ?>
+                                <td>
+                                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <button class="btn btn-sm" style="background:#e8f5e9; color:#2e7d32; border:1px solid #c8e6c9; border-radius:6px; padding:4px 8px;"
+                                                title="<?php echo $isEn ? 'Edit Visitor' : 'አስተካክል'; ?>"
+                                                onclick='openEditVisitorModal(<?php echo json_encode([
+                                                    "id" => $v["id"],
+                                                    "full_name" => $v["full_name"],
+                                                    "username" => $v["username"],
+                                                    "phone" => $v["phone"] ?? "",
+                                                    "notes" => $v["notes"] ?? "",
+                                                    "status" => $v["status"],
+                                                    "can_view_attendance" => (int)$v["can_view_attendance"],
+                                                    "can_download_report" => (int)$v["can_download_report"],
+                                                ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)'>
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                        <button class="btn btn-sm" style="background:#fff8e1; color:#b78103; border:1px solid #fde68a; border-radius:6px; padding:4px 8px;"
+                                                title="<?php echo $isEn ? 'Reset Password' : 'ይለፍ ቃል ቀይር'; ?>"
+                                                onclick='openResetVisitorPasswordModal(<?php echo json_encode($v["id"]); ?>, <?php echo json_encode($v["full_name"]); ?>)'>
+                                            <i class="bi bi-key-fill"></i>
+                                        </button>
+                                        <button class="btn btn-sm" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; border-radius:6px; padding:4px 8px;"
+                                                title="<?php echo $isEn ? 'View Visitor Activity Log' : 'የጎብኚውን እንቅስቃሴ እይ'; ?>"
+                                                onclick='viewVisitorActivity(<?php echo json_encode($v["full_name"]); ?>)'>
+                                            <i class="bi bi-activity"></i>
+                                        </button>
+                                        <button class="btn btn-sm" style="background:#fce4e4; color:#c62828; border:1px solid #f8b4b4; border-radius:6px; padding:4px 8px;"
+                                                title="<?php echo $isEn ? 'Delete Visitor' : 'ሰርዝ'; ?>"
+                                                onclick='deleteVisitor(<?php echo json_encode($v["id"]); ?>, <?php echo json_encode($v["full_name"]); ?>)'>
+                                            <i class="bi bi-trash3-fill"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+
 <!-- ── ROW 2: RBAC Permissions Matrix & Append-Only Audit Trail ─────────── -->
 <div class="two-col-grid" id="permissionsSection">
     <!-- Left: RBAC Permissions Matrix Card -->
@@ -1228,6 +1398,7 @@ body, .main-content {
             <input type="text" id="auditSearchInput" class="search-input-wb" placeholder="<?php echo $isEn ? 'Search by user, action, or details...' : '🔍 በተጠቃሚ፣ በድርጊት ወይም ዝርዝር ፈልግ...'; ?>" onkeyup="filterAuditTable()">
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn btn-sm btn-outline active-pill" onclick="filterAuditAction('ALL', this)"><?php echo $isEn ? 'All' : 'ሁሉንም'; ?></button>
+                <button class="btn btn-sm btn-outline" onclick="filterAuditAction('VISITOR', this)"><?php echo $isEn ? 'Visitors' : 'ጎብኚዎች (Visitors)'; ?></button>
                 <button class="btn btn-sm btn-outline" onclick="filterAuditAction('MEMBER', this)"><?php echo $isEn ? 'Members' : 'አባላት'; ?></button>
                 <button class="btn btn-sm btn-outline" onclick="filterAuditAction('LEAVE', this)"><?php echo $isEn ? 'Leave' : 'ፈቃድ'; ?></button>
                 <button class="btn btn-sm btn-outline" onclick="filterAuditAction('PERM', this)"><?php echo $isEn ? 'Permissions' : 'ፈቃዶች'; ?></button>
@@ -1268,8 +1439,9 @@ body, .main-content {
                                 $actionColor = '#b78103'; $actionBg = '#fff8e1';
                             }
                         ?>
-                            <tr data-search="<?php echo htmlspecialchars(strtolower(($log['actor_name']??'') . ' ' . $action . ' ' . ($log['action_details']??'') . ' ' . ($log['ip_address']??''))); ?>"
-                                data-action="<?php echo htmlspecialchars($action); ?>">
+                            <tr data-search="<?php echo htmlspecialchars(strtolower(($log['actor_name']??'') . ' ' . $role . ' ' . $action . ' ' . ($log['action_details']??'') . ' ' . ($log['ip_address']??''))); ?>"
+                                data-action="<?php echo htmlspecialchars($action); ?>"
+                                data-role="<?php echo htmlspecialchars($role); ?>">
                                 <td style="font-size:11.5px; color:#7d6b5c; white-space:nowrap;">
                                     <i class="bi bi-clock"></i> <?php echo htmlspecialchars($log['timestamp_ec'] ?? ''); ?>
                                 </td>
@@ -1279,6 +1451,8 @@ body, .main-content {
                                 <td>
                                     <?php if ($role === 'ADMIN'): ?>
                                         <span class="badge-tag" style="background:#fff8e1; color:#b78103; font-weight:700;">ADMIN</span>
+                                    <?php elseif ($role === 'VISITOR'): ?>
+                                        <span class="badge-tag" style="background:#d1fae5; color:#065f46; font-weight:700;">VISITOR</span>
                                     <?php else: ?>
                                         <span class="badge-tag"><?php echo htmlspecialchars($role ?: 'USER'); ?></span>
                                     <?php endif; ?>
@@ -1547,6 +1721,174 @@ body, .main-content {
             <button class="btn btn-secondary" onclick="closeResetHrPasswordModal()"><?php echo $isEn ? 'Cancel' : 'ሰርዝ'; ?></button>
             <button class="btn-wb-primary" id="btnSaveResetHr" onclick="saveResetHrPassword()">
                 <i class="bi bi-check-circle-fill"></i> <?php echo $isEn ? 'Reset Password' : 'ይለፍ ቃሉን አደስ'; ?>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL 6: ADD VISITOR (Admin only) ────────────────────────────────── -->
+<div id="addVisitorModal" class="modal-wb-overlay">
+    <div class="modal-wb-box">
+        <div class="modal-wb-header">
+            <h4><i class="bi bi-eye-fill"></i> <?php echo $isEn ? 'Add New Visitor (Attendance View & Report)' : 'አዲስ ጎብኚ (Visitor) መመዝገቢያ'; ?></h4>
+            <button class="modal-wb-close" onclick="closeAddVisitorModal()">&times;</button>
+        </div>
+        <div class="modal-wb-body">
+            <div id="addVisitorErrorAlert" style="display:none; background:#ffebee; border:1px solid #ffcdd2; color:#c62828; padding:8px 12px; border-radius:8px; font-size:12.5px; margin-bottom:14px;"></div>
+
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'Visitor Full Name' : 'የጎብኚ ሙሉ ስም'; ?> <span class="req">*</span></label>
+                <input type="text" id="visName" class="form-control-wb" placeholder="<?php echo $isEn ? 'e.g. Dn. Dawit Tekle' : 'ምሳሌ፡ ዲ/ን ዳዊት ተክሌ'; ?>">
+            </div>
+
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'Username (used for login)' : 'መለያ ስም / Username (ለመግቢያ)'; ?> <span class="req">*</span></label>
+                <input type="text" id="visUsername" class="form-control-wb" placeholder="e.g. visitor1 or visitor@wuludebrihan.org" autocomplete="off">
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Phone (optional)' : 'ስልክ ቁጥር (አማራጭ)'; ?></label>
+                    <input type="text" id="visPhone" class="form-control-wb" placeholder="09...">
+                </div>
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Role / Notes (optional)' : 'ማስታወሻ (አማራጭ)'; ?></label>
+                    <input type="text" id="visNotes" class="form-control-wb" placeholder="<?php echo $isEn ? 'e.g. Auditor / Elder' : 'ምሳሌ፡ ተቆጣጣሪ / ሽማግሌ'; ?>">
+                </div>
+            </div>
+
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'Password' : 'ይለፍ ቃል (Password)'; ?> <span class="req">*</span> <small style="color:#8c7b6c;">(<?php echo $isEn ? 'min. 6 characters' : 'ቢያንስ 6 ፊደላት'; ?>)</small></label>
+                <div style="position:relative;">
+                    <input type="password" id="visPass" class="form-control-wb" placeholder="••••••••" style="padding-right:40px;" autocomplete="new-password">
+                    <button type="button" onclick="togglePassVisibility('visPass', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; color:#8c7b6c; cursor:pointer; font-size:16px;"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px; font-size:12.5px;">
+                <div class="fw-bold text-success mb-2"><i class="bi bi-sliders me-1"></i> <?php echo $isEn ? 'Allowed Visitor Activities (Admin Controlled):' : 'የተፈቀዱ የጎብኚ እንቅስቃሴዎች፦'; ?></div>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer;">
+                    <input type="checkbox" id="visCanView" checked>
+                    <span><?php echo $isEn ? 'View Attendance Profile & Analytics (Read-only)' : 'የአቴንዳንስ ፕሮፋይል እና ዳሽቦርድ ማየት'; ?></span>
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="checkbox" id="visCanDownload" checked>
+                    <span><?php echo $isEn ? 'Download & Print Attendance Reports (Excel / PDF)' : 'የአቴንዳንስ ሪፖርቶችን ማውረድ እና ማተም (Excel / PDF)'; ?></span>
+                </label>
+            </div>
+        </div>
+        <div class="modal-wb-footer">
+            <button class="btn btn-secondary" onclick="closeAddVisitorModal()"><?php echo $isEn ? 'Cancel' : 'ሰርዝ'; ?></button>
+            <button class="btn-wb-primary" id="btnSaveVisitor" onclick="createVisitor()">
+                <i class="bi bi-check-circle-fill"></i> <?php echo $isEn ? 'Create Visitor' : 'ጎብኚ መዝግብ'; ?>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL 7: EDIT VISITOR (Admin only) ───────────────────────────────── -->
+<div id="editVisitorModal" class="modal-wb-overlay">
+    <div class="modal-wb-box">
+        <div class="modal-wb-header">
+            <h4><i class="bi bi-pencil-square"></i> <?php echo $isEn ? 'Edit Visitor & Activity Control' : 'የጎብኚ መረጃ እና እንቅስቃሴ ማስተካከያ'; ?></h4>
+            <button class="modal-wb-close" onclick="closeEditVisitorModal()">&times;</button>
+        </div>
+        <div class="modal-wb-body">
+            <div id="editVisitorErrAlert" style="display:none; background:#ffebee; border:1px solid #ffcdd2; color:#c62828; padding:8px 12px; border-radius:8px; font-size:12.5px; margin-bottom:14px;"></div>
+            <input type="hidden" id="editVisId">
+
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'Visitor Full Name' : 'የጎብኚ ሙሉ ስም'; ?> <span class="req">*</span></label>
+                <input type="text" id="editVisName" class="form-control-wb">
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Username' : 'መለያ ስም (Username)'; ?> <span class="req">*</span></label>
+                    <input type="text" id="editVisUsername" class="form-control-wb">
+                </div>
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Status' : 'ሁኔታ'; ?></label>
+                    <select id="editVisStatus" class="form-control-wb">
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Phone' : 'ስልክ ቁጥር'; ?></label>
+                    <input type="text" id="editVisPhone" class="form-control-wb">
+                </div>
+                <div class="form-group-wb">
+                    <label><?php echo $isEn ? 'Notes' : 'ማስታወሻ'; ?></label>
+                    <input type="text" id="editVisNotes" class="form-control-wb">
+                </div>
+            </div>
+
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'New Password (leave blank to keep current)' : 'አዲስ ይለፍ ቃል (ካልተቀየረ ባዶ ይተዉት)'; ?></label>
+                <div style="position:relative;">
+                    <input type="password" id="editVisPass" class="form-control-wb" placeholder="••••••••" style="padding-right:40px;" autocomplete="new-password">
+                    <button type="button" onclick="togglePassVisibility('editVisPass', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; color:#8c7b6c; cursor:pointer; font-size:16px;"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 12px; font-size:12.5px;">
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer;">
+                    <input type="checkbox" id="editVisCanView">
+                    <span><?php echo $isEn ? 'Allow Viewing Attendance Profile & Analytics' : 'የአቴንዳንስ ፕሮፋይል ማየት ፍቀድ'; ?></span>
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="checkbox" id="editVisCanDownload">
+                    <span><?php echo $isEn ? 'Allow Downloading & Printing Attendance Reports' : 'የአቴንዳንስ ሪፖርት ማውረድ እና ማተም ፍቀድ'; ?></span>
+                </label>
+            </div>
+        </div>
+        <div class="modal-wb-footer">
+            <button class="btn btn-secondary" onclick="closeEditVisitorModal()"><?php echo $isEn ? 'Cancel' : 'ሰርዝ'; ?></button>
+            <button class="btn-wb-primary" id="btnSaveEditVisitor" onclick="saveEditVisitor()">
+                <i class="bi bi-check-circle-fill"></i> <?php echo $isEn ? 'Save Changes' : 'ለውጦችን አስቀምጥ'; ?>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL 8: RESET VISITOR PASSWORD (Admin only) ─────────────────────── -->
+<div id="resetVisitorPasswordModal" class="modal-wb-overlay">
+    <div class="modal-wb-box">
+        <div class="modal-wb-header">
+            <h4><i class="bi bi-key-fill"></i> <?php echo $isEn ? 'Reset Visitor Password' : 'የጎብኚ ይለፍ ቃል መቀየሪያ'; ?></h4>
+            <button class="modal-wb-close" onclick="closeResetVisitorPasswordModal()">&times;</button>
+        </div>
+        <div class="modal-wb-body">
+            <div id="resetVisErrAlert" style="display:none; background:#ffebee; border:1px solid #ffcdd2; color:#c62828; padding:8px 12px; border-radius:8px; font-size:12.5px; margin-bottom:14px;"></div>
+            <div style="background:#faf4e8; border:1px solid #eed9b3; border-radius:8px; padding:10px 14px; font-size:12px; color:#795548; margin-bottom:16px;">
+                <i class="bi bi-person-fill" style="color:var(--wb-secondary);"></i>
+                <?php echo $isEn ? 'Resetting password for Visitor:' : 'ይለፍ ቃሉ የሚቀየርለት ጎብኚ:'; ?>
+                <strong id="resetVisNameLabel" style="color:var(--wb-accent); margin-left:6px;"></strong>
+            </div>
+            <input type="hidden" id="resetVisId">
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'New Password (min. 6 characters)' : 'አዲስ ይለፍ ቃል (ቢያንስ 6 ፊደላት)'; ?> <span class="req">*</span></label>
+                <div style="position:relative;">
+                    <input type="password" id="resetVisNew" class="form-control-wb" placeholder="••••••••" style="padding-right:40px;">
+                    <button type="button" onclick="togglePassVisibility('resetVisNew', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; color:#8c7b6c; cursor:pointer; font-size:16px;"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+            <div class="form-group-wb">
+                <label><?php echo $isEn ? 'Confirm New Password' : 'አዲሱን ይለፍ ቃል አረጋግጥ'; ?> <span class="req">*</span></label>
+                <div style="position:relative;">
+                    <input type="password" id="resetVisConfirm" class="form-control-wb" placeholder="••••••••" style="padding-right:40px;">
+                    <button type="button" onclick="togglePassVisibility('resetVisConfirm', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; color:#8c7b6c; cursor:pointer; font-size:16px;"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+        </div>
+        <div class="modal-wb-footer">
+            <button class="btn btn-secondary" onclick="closeResetVisitorPasswordModal()"><?php echo $isEn ? 'Cancel' : 'ሰርዝ'; ?></button>
+            <button class="btn-wb-primary" id="btnSaveResetVis" onclick="saveResetVisitorPassword()">
+                <i class="bi bi-check-circle-fill"></i> <?php echo $isEn ? 'Reset Password' : 'ይለፍ ቃል ቀይር'; ?>
             </button>
         </div>
     </div>
@@ -1874,15 +2216,20 @@ function filterAuditAction(category, btnElem) {
         b.style.background = 'transparent';
         b.style.color = 'var(--wb-secondary)';
     });
-    btnElem.classList.add('active-pill');
-    btnElem.style.background = 'var(--wb-secondary)';
-    btnElem.style.color = '#ffffff';
+    if (btnElem) {
+        btnElem.classList.add('active-pill');
+        btnElem.style.background = 'var(--wb-secondary)';
+        btnElem.style.color = '#ffffff';
+    }
 
     var rows = document.querySelectorAll('#auditTable tbody tr');
     rows.forEach(function(row) {
         var action = (row.getAttribute('data-action') || '').toUpperCase();
+        var role   = (row.getAttribute('data-role') || '').toUpperCase();
         if (category === 'ALL') {
             row.style.display = '';
+        } else if (category === 'VISITOR') {
+            row.style.display = (role === 'VISITOR' || action.indexOf('VISITOR') !== -1) ? '' : 'none';
         } else if (action.indexOf(category) !== -1) {
             row.style.display = '';
         } else {
@@ -2111,6 +2458,298 @@ function saveResetHrPassword() {
         btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> ' + tx('Reset Password', 'ይለፍ ቃሉን አደስ');
         errAlert.textContent = tx('Could not reach the server', 'ከአገልጋይ ጋር መገናኘት አልተቻለም');
         errAlert.style.display = 'block';
+    });
+}
+
+// ── Visitor Accounts Management & Activity Controls (Admin) ───────────────────
+function filterVisitorTable() {
+    var q = (document.getElementById('visitorSearchInput')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('#visitorTable tbody tr').forEach(function(row) {
+        var t = row.getAttribute('data-search') || '';
+        row.style.display = (!q || t.indexOf(q) !== -1) ? '' : 'none';
+    });
+}
+
+function viewVisitorActivity(visitorName) {
+    var auditSec = document.getElementById('auditSection');
+    var searchEl = document.getElementById('auditSearchInput');
+    if (searchEl) {
+        searchEl.value = visitorName || 'VISITOR';
+        filterAuditTable();
+    }
+    if (auditSec) {
+        auditSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+function openAddVisitorModal() {
+    document.getElementById('visName').value = '';
+    document.getElementById('visUsername').value = '';
+    document.getElementById('visPhone').value = '';
+    document.getElementById('visNotes').value = '';
+    document.getElementById('visPass').value = '';
+    document.getElementById('visCanView').checked = true;
+    document.getElementById('visCanDownload').checked = true;
+    document.getElementById('addVisitorErrorAlert').style.display = 'none';
+    var m = document.getElementById('addVisitorModal');
+    if (m) m.classList.add('show');
+}
+function closeAddVisitorModal() {
+    var m = document.getElementById('addVisitorModal');
+    if (m) m.classList.remove('show');
+}
+
+function createVisitor() {
+    var name = document.getElementById('visName').value.trim();
+    var username = document.getElementById('visUsername').value.trim();
+    var phone = document.getElementById('visPhone').value.trim();
+    var notes = document.getElementById('visNotes').value.trim();
+    var pass = document.getElementById('visPass').value;
+    var canView = document.getElementById('visCanView').checked ? 1 : 0;
+    var canDl = document.getElementById('visCanDownload').checked ? 1 : 0;
+    var err = document.getElementById('addVisitorErrorAlert');
+    err.style.display = 'none';
+
+    if (!name || !username || !pass) {
+        err.textContent = tx('Full name, username, and password are required', 'ሙሉ ስም፣ መለያ ስም እና ይለፍ ቃል ያስፈልጋሉ');
+        err.style.display = 'block';
+        return;
+    }
+    if (pass.length < 6) {
+        err.textContent = tx('Password must be at least 6 characters', 'ይለፍ ቃሉ ቢያንስ 6 ፊደላት መሆን አለበት');
+        err.style.display = 'block';
+        return;
+    }
+
+    var btn = document.getElementById('btnSaveVisitor');
+    btn.disabled = true;
+
+    fetch('api/visitors.php?action=create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            full_name: name,
+            username: username,
+            phone: phone,
+            notes: notes,
+            password: pass,
+            can_view_attendance: canView,
+            can_download_report: canDl
+        })
+    })
+    .then(function(r){
+        return r.text().then(function(txt){
+            try { return JSON.parse(txt); }
+            catch (e) { throw new Error(txt ? txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 180) : ('HTTP ' + r.status)); }
+        });
+    })
+    .then(function(d){
+        btn.disabled = false;
+        if (d.success) {
+            closeAddVisitorModal();
+            showToast('success', tx('Visitor account created.', 'የጎብኚ መለያ በተሳካ ሁኔታ ተፈጥሯል'));
+            setTimeout(function(){ location.reload(); }, 800);
+        } else {
+            err.textContent = d.message || tx('Could not create visitor', 'መፍጠር አልተቻለም');
+            err.style.display = 'block';
+        }
+    })
+    .catch(function(e){
+        btn.disabled = false;
+        err.textContent = (e && e.message && e.message !== 'Failed to fetch') ? e.message : tx('Could not reach server', 'ከአገልጋይ ጋር መገናኘት አልተቻለም');
+        err.style.display = 'block';
+    });
+}
+
+function openEditVisitorModal(v) {
+    document.getElementById('editVisId').value = v.id;
+    document.getElementById('editVisName').value = v.full_name || '';
+    document.getElementById('editVisUsername').value = v.username || '';
+    document.getElementById('editVisPhone').value = v.phone || '';
+    document.getElementById('editVisNotes').value = v.notes || '';
+    document.getElementById('editVisStatus').value = v.status || 'Active';
+    document.getElementById('editVisPass').value = '';
+    document.getElementById('editVisCanView').checked = !!v.can_view_attendance;
+    document.getElementById('editVisCanDownload').checked = !!v.can_download_report;
+    document.getElementById('editVisitorErrAlert').style.display = 'none';
+    var m = document.getElementById('editVisitorModal');
+    if (m) m.classList.add('show');
+}
+function closeEditVisitorModal() {
+    var m = document.getElementById('editVisitorModal');
+    if (m) m.classList.remove('show');
+}
+
+function saveEditVisitor() {
+    var id = document.getElementById('editVisId').value;
+    var name = document.getElementById('editVisName').value.trim();
+    var username = document.getElementById('editVisUsername').value.trim();
+    var phone = document.getElementById('editVisPhone').value.trim();
+    var notes = document.getElementById('editVisNotes').value.trim();
+    var status = document.getElementById('editVisStatus').value;
+    var pass = document.getElementById('editVisPass').value;
+    var canView = document.getElementById('editVisCanView').checked ? 1 : 0;
+    var canDl = document.getElementById('editVisCanDownload').checked ? 1 : 0;
+    var err = document.getElementById('editVisitorErrAlert');
+    err.style.display = 'none';
+
+    if (!name || !username) {
+        err.textContent = tx('Full name and username are required', 'ሙሉ ስም እና መለያ ስም ያስፈልጋሉ');
+        err.style.display = 'block';
+        return;
+    }
+    if (pass && pass.length < 6) {
+        err.textContent = tx('New password must be at least 6 characters', 'አዲሱ ይለፍ ቃል ቢያንስ 6 ፊደላት መሆን አለበት');
+        err.style.display = 'block';
+        return;
+    }
+
+    var btn = document.getElementById('btnSaveEditVisitor');
+    btn.disabled = true;
+
+    fetch('api/visitors.php?action=update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            visitor_id: id,
+            full_name: name,
+            username: username,
+            phone: phone,
+            notes: notes,
+            status: status,
+            new_password: pass,
+            can_view_attendance: canView,
+            can_download_report: canDl
+        })
+    })
+    .then(function(r){
+        return r.text().then(function(txt){
+            try { return JSON.parse(txt); }
+            catch (e) { throw new Error(txt ? txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 180) : ('HTTP ' + r.status)); }
+        });
+    })
+    .then(function(d){
+        btn.disabled = false;
+        if (d.success) {
+            closeEditVisitorModal();
+            showToast('success', tx('Visitor updated.', 'የጎብኚ መረጃ ተሻሽሏል'));
+            setTimeout(function(){ location.reload(); }, 800);
+        } else {
+            err.textContent = d.message || tx('Update failed', 'ማሻሻል አልተቻለም');
+            err.style.display = 'block';
+        }
+    })
+    .catch(function(e){
+        btn.disabled = false;
+        err.textContent = (e && e.message && e.message !== 'Failed to fetch') ? e.message : tx('Could not reach server', 'ከአገልጋይ ጋር መገናኘት አልተቻለም');
+        err.style.display = 'block';
+    });
+}
+
+function toggleVisitorControl(visitorId, field, value, checkboxElem) {
+    fetch('api/visitors.php?action=toggle_activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visitor_id: visitorId, field: field, value: value })
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+        if (d.success) {
+            showToast('success', tx('Visitor permission updated.', 'የጎብኚ ቁጥጥር ተዘምኗል'));
+            if (field === 'status') {
+                setTimeout(function(){ location.reload(); }, 500);
+            }
+        } else {
+            checkboxElem.checked = !checkboxElem.checked;
+            showToast('error', d.message || tx('Failed to update', 'ማዘመን አልተቻለም'));
+        }
+    })
+    .catch(function(){
+        checkboxElem.checked = !checkboxElem.checked;
+        showToast('error', tx('Network error', 'የመረብ ስህተት'));
+    });
+}
+
+function openResetVisitorPasswordModal(id, name) {
+    document.getElementById('resetVisId').value = id;
+    document.getElementById('resetVisNameLabel').textContent = name;
+    document.getElementById('resetVisNew').value = '';
+    document.getElementById('resetVisConfirm').value = '';
+    document.getElementById('resetVisErrAlert').style.display = 'none';
+    var m = document.getElementById('resetVisitorPasswordModal');
+    if (m) m.classList.add('show');
+}
+function closeResetVisitorPasswordModal() {
+    var m = document.getElementById('resetVisitorPasswordModal');
+    if (m) m.classList.remove('show');
+}
+
+function saveResetVisitorPassword() {
+    var id = document.getElementById('resetVisId').value;
+    var np = document.getElementById('resetVisNew').value;
+    var cp = document.getElementById('resetVisConfirm').value;
+    var err = document.getElementById('resetVisErrAlert');
+    err.style.display = 'none';
+
+    if (!np || np.length < 6) {
+        err.textContent = tx('Password must be at least 6 characters', 'ይለፍ ቃል ቢያንስ 6 ፊደላት መሆን አለበት');
+        err.style.display = 'block';
+        return;
+    }
+    if (np !== cp) {
+        err.textContent = tx('Passwords do not match', 'ይለፍ ቃሎቹ አይዛመዱም');
+        err.style.display = 'block';
+        return;
+    }
+
+    var btn = document.getElementById('btnSaveResetVis');
+    btn.disabled = true;
+
+    fetch('api/visitors.php?action=reset_password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visitor_id: id, new_password: np })
+    })
+    .then(function(r){
+        return r.text().then(function(txt){
+            try { return JSON.parse(txt); }
+            catch (e) { throw new Error(txt ? txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 180) : ('HTTP ' + r.status)); }
+        });
+    })
+    .then(function(d){
+        btn.disabled = false;
+        if (d.success) {
+            closeResetVisitorPasswordModal();
+            showToast('success', tx('Visitor password reset.', 'የጎብኚ ይለፍ ቃል ተቀይሯል'));
+        } else {
+            err.textContent = d.message || tx('Reset failed', 'አልተሳካም');
+            err.style.display = 'block';
+        }
+    })
+    .catch(function(e){
+        btn.disabled = false;
+        err.textContent = (e && e.message && e.message !== 'Failed to fetch') ? e.message : tx('Could not reach server', 'ከአገልጋይ ጋር መገናኘት አልተቻለም');
+        err.style.display = 'block';
+    });
+}
+
+function deleteVisitor(id, name) {
+    if (!confirm(tx('Permanently delete Visitor "' + name + '"?', 'ጎብኚ "' + name + '" ን በቋሚነት ማጥፋት ይፈልጋሉ?'))) return;
+
+    fetch('api/visitors.php?action=delete&id=' + encodeURIComponent(id), {
+        method: 'DELETE'
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+        if (d.success) {
+            showToast('success', tx('Visitor deleted.', 'ጎብኚው ተሰርዟል'));
+            setTimeout(function(){ location.reload(); }, 700);
+        } else {
+            showToast('error', d.message || tx('Could not delete visitor', 'ማጥፋት አልተቻለም'));
+        }
+    })
+    .catch(function(){
+        showToast('error', tx('Network error', 'የመረብ ስህተት'));
     });
 }
 </script>

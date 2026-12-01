@@ -6,7 +6,11 @@
 require_once __DIR__ . '/app/config/bootstrap.php';
 
 if (isset($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    if (($_SESSION['user_role'] ?? '') === 'VISITOR') {
+        header('Location: attendance.php');
+    } else {
+        header('Location: dashboard.php');
+    }
 } else {
     header('Location: login.php');
 }

@@ -28,6 +28,14 @@ $db     = Database::getInstance()->getConnection();
 $action = $_GET['action'] ?? 'list';
 $input  = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
+// Visitors may only read approved leaves for attendance context
+if (($user['user_role'] ?? '') === 'VISITOR') {
+    $canView = !empty($_SESSION['visitor_permissions']['attendance.view']);
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || $action !== 'list' || !$canView) {
+        ResponseHelper::forbidden('Visitors cannot access or modify leave requests.');
+    }
+}
+
 try {
     switch ($action) {
         // ====================================================================

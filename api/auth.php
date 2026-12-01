@@ -111,19 +111,14 @@ function handleDelete($action)
 function handleLogin($input)
 {
     // Validate input
-    $email = trim($input['email'] ?? '');
+    $email = trim($input['email'] ?? $input['username'] ?? '');
     $password = trim($input['password'] ?? '');
     
     if (!$email || !$password) {
         ResponseHelper::validationError([
-            'email' => !$email ? 'Email is required' : null,
+            'email' => !$email ? 'Username or email is required' : null,
             'password' => !$password ? 'Password is required' : null
-        ], 'Email and password are required');
-    }
-    
-    // Validate email format
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        ResponseHelper::validationError(['email' => 'Invalid email format'], 'Invalid email address');
+        ], 'Username/email and password are required');
     }
     
     // Check rate limiting
@@ -131,18 +126,19 @@ function handleLogin($input)
     
     $authService = new AuthService();
     
-    // Try admin login first
+    // Try admin login first, then HR officer, then Visitor
     $user = $authService->loginAdmin($email, $password);
-    
-    // If not admin, try HR officer
     if (!$user) {
         $user = $authService->loginHR($email, $password);
+    }
+    if (!$user) {
+        $user = $authService->loginVisitor($email, $password);
     }
     
     if (!$user) {
         // Log failed attempt for security
-        error_log("Failed login attempt for email: $email from IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-        ResponseHelper::error('Invalid email or password', 401);
+        error_log("Failed login attempt for identifier: $email from IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+        ResponseHelper::error('Invalid username/email or password', 401);
     }
     
     // Clear rate limit on successful login
@@ -212,6 +208,11 @@ function handleGetPermissions()
             'admin.users' => true,
             'admin.permissions' => true,
             'admin.audit' => true
+        ];
+    } elseif ($user['user_role'] === 'VISITOR') {
+        $permissions = $_SESSION['visitor_permissions'] ?? [
+            'attendance.view' => true,
+            'attendance.download' => true,
         ];
     } else {
         // HR officer permissions

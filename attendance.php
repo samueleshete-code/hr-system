@@ -26,6 +26,15 @@ use App\Config\Database;
 $user = Auth::requireLogin();
 $db   = Database::getInstance()->getConnection();
 
+$isVisitor = (($user['user_role'] ?? '') === 'VISITOR');
+$visitorCanView = true;
+$visitorCanDownload = true;
+if ($isVisitor) {
+    $visPerms = $_SESSION['visitor_permissions'] ?? [];
+    $visitorCanView = (bool)($visPerms['attendance.view'] ?? true);
+    $visitorCanDownload = (bool)($visPerms['attendance.download'] ?? true);
+}
+
 // Load System Settings (Organization Name & Logo)
 $sysSettings = [];
 try {
@@ -827,20 +836,54 @@ body, .main-content {
         <p><?php echo htmlspecialchars($t['header_subtitle']); ?></p>
     </div>
     <div class="d-flex align-items-center gap-2">
+        <?php if (!$isVisitor || $visitorCanDownload): ?>
         <button class="btn-wb-gold" onclick="printActivePageContent()">
             <i class="bi bi-printer"></i>
             <?php echo htmlspecialchars($t['btn_print']); ?>
         </button>
+        <?php endif; ?>
     </div>
 </div>
 
+<?php if ($isVisitor && !$visitorCanView): ?>
+    <div class="card-wb text-center py-5">
+        <div class="fs-1 text-warning mb-3"><i class="bi bi-shield-lock-fill"></i></div>
+        <h4 class="fw-bold text-dark mb-2">
+            <?php echo $isEn ? 'Attendance Viewing Disabled by Administrator' : 'የአቴንዳንስ እይታ በዋና አስተዳዳሪ ተገድቧል'; ?>
+        </h4>
+        <p class="text-muted mb-0">
+            <?php echo $isEn
+                ? 'Your Visitor account currently does not have permission to view attendance profiles or reports. Please contact the Administrator.'
+                : 'የእርስዎ የጎብኚ (Visitor) መለያ በአሁኑ ጊዜ የአቴንዳንስ ፕሮፋይል እና ሪፖርቶችን እንዲያይ አልተፈቀደለትም። እባክዎ ዋና አስተዳዳሪውን ያነጋግሩ።'; ?>
+        </p>
+    </div>
+<?php include APP_DIR . '/views/layout_footer.php'; exit; endif; ?>
+
+<?php if ($isVisitor): ?>
+    <div class="alert alert-info d-flex align-items-center gap-3 p-3 mb-4 rounded-3 border-0 shadow-sm" style="background:#ecfdf5; color:#065f46; border-left:4px solid #10b981 !important;">
+        <i class="bi bi-eye-fill fs-4 text-success"></i>
+        <div style="font-size:13px;">
+            <strong><?php echo $isEn ? 'Visitor Mode (View & Download Only):' : 'የጎብኚ ሁነታ (ለማየት እና ሪፖርት ለማውረድ ብቻ)፦'; ?></strong>
+            <?php echo $isEn
+                ? ($visitorCanDownload
+                    ? 'You can view member attendance profiles, analytics, and download/print attendance reports. Marking or modifying attendance is disabled.'
+                    : 'You can view member attendance profiles and analytics. Report downloading is currently disabled by the Administrator.')
+                : ($visitorCanDownload
+                    ? 'የአባላትን የአቴንዳንስ ፕሮፋይል ማየት እና የአቴንዳንስ ሪፖርቶችን ማውረድ/ማተም ይችላሉ። አቴንዳንስ መሙላት ወይም መቀየር አይቻልም።'
+                    : 'የአባላትን የአቴንዳንስ ፕሮፋይል ማየት ይችላሉ። ሪፖርት ማውረድ በዋና አስተዳዳሪ ተገድቧል።'); ?>
+        </div>
+    </div>
+<?php endif; ?>
+
 <!-- NAVIGATION TABS -->
 <div class="wb-nav-tabs">
+    <?php if (!$isVisitor): ?>
     <button class="wb-tab-btn active" data-tab="marking-tab">
         <i class="bi bi-check2-square"></i>
         <?php echo htmlspecialchars($t['tab_marking']); ?>
     </button>
-    <button class="wb-tab-btn" data-tab="dashboard-tab">
+    <?php endif; ?>
+    <button class="wb-tab-btn <?php echo $isVisitor ? 'active' : ''; ?>" data-tab="dashboard-tab">
         <i class="bi bi-speedometer2"></i>
         <?php echo htmlspecialchars($t['tab_dashboard']); ?>
     </button>
@@ -869,6 +912,7 @@ body, .main-content {
 <!-- ========================================================================
      TAB 1: ATTENDANCE MARKING (Daily Roll-Call by Class & Category)
 ======================================================================== -->
+<?php if (!$isVisitor): ?>
 <div id="marking-tab" class="tab-pane-content active">
     <div class="card-wb">
         <h3 class="card-title-bar">
@@ -1015,11 +1059,12 @@ body, .main-content {
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- ========================================================================
      TAB 2: DASHBOARD & SUMMARY (PROFESSIONAL ATTENDANCE ANALYTICS CENTER)
 ======================================================================== -->
-<div id="dashboard-tab" class="tab-pane-content">
+<div id="dashboard-tab" class="tab-pane-content <?php echo $isVisitor ? 'active' : ''; ?>">
     <div class="card-wb mb-3">
         <!-- Top Toolbar with Program / Time Filters and Refresh -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-3 border-bottom">
@@ -1051,12 +1096,14 @@ body, .main-content {
                 <button type="button" class="btn btn-outline-primary btn-sm fw-bold" onclick="refreshDashboardData()">
                     <i class="bi bi-arrow-clockwise"></i> <?php echo $isEn ? 'Refresh' : 'አድስ'; ?>
                 </button>
+                <?php if (!$isVisitor || $visitorCanDownload): ?>
                 <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="printDashboardReport()">
                     <i class="bi bi-printer"></i> <?php echo $isEn ? 'Print / PDF' : 'አትም / PDF'; ?>
                 </button>
                 <button type="button" class="btn btn-outline-success btn-sm fw-bold" onclick="exportDashboardSummaryCSV()">
                     <i class="bi bi-file-earmark-excel"></i> Excel
                 </button>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -1354,12 +1401,14 @@ body, .main-content {
                 <button type="button" onclick="refreshStudentHistoryData()" class="btn btn-sm btn-outline-primary" title="<?php echo htmlspecialchars($t['btn_refresh']); ?>">
                     <i class="bi bi-arrow-repeat"></i> <?php echo htmlspecialchars($t['btn_refresh']); ?>
                 </button>
+                <?php if (!$isVisitor || $visitorCanDownload): ?>
                 <button type="button" onclick="printIndividualStatsTable()" class="btn btn-sm btn-primary">
                     <i class="bi bi-printer"></i> <?php echo htmlspecialchars($t['btn_print_pdf']); ?>
                 </button>
                 <button type="button" onclick="downloadIndividualStatsExcel()" class="btn btn-sm btn-success">
                     <i class="bi bi-file-earmark-excel"></i> <?php echo htmlspecialchars($t['btn_excel']); ?>
                 </button>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -1429,12 +1478,14 @@ body, .main-content {
                 <i class="bi bi-funnel-fill"></i>
                 <?php echo htmlspecialchars($t['btn_search']); ?>
             </button>
+            <?php if (!$isVisitor || $visitorCanDownload): ?>
             <button type="button" class="btn btn-outline-primary btn-sm fw-bold" onclick="printRangeSearchReport()">
                 <i class="bi bi-printer"></i> <?php echo $isEn ? 'Print / PDF' : 'አትም / PDF'; ?>
             </button>
             <button type="button" class="btn btn-outline-success btn-sm fw-bold" onclick="downloadRangeSearchExcel()">
                 <i class="bi bi-file-earmark-excel"></i> Excel
             </button>
+            <?php endif; ?>
         </div>
 
         <div id="rangeTableContainer" class="table-responsive"></div>
@@ -1461,12 +1512,14 @@ body, .main-content {
                 <button type="button" class="btn btn-sm btn-outline-primary" onclick="loadConsecutiveAbsents()">
                     <i class="bi bi-arrow-repeat"></i> <?php echo htmlspecialchars($t['btn_refresh']); ?>
                 </button>
+                <?php if (!$isVisitor || $visitorCanDownload): ?>
                 <button type="button" class="btn btn-sm btn-primary" onclick="printAbsenceAlertsReport()">
                     <i class="bi bi-printer"></i> <?php echo htmlspecialchars($t['btn_print']); ?>
                 </button>
                 <button type="button" class="btn btn-sm btn-success" onclick="downloadAbsenceAlertsExcel()">
                     <i class="bi bi-file-earmark-excel"></i> <?php echo htmlspecialchars($t['btn_excel']); ?>
                 </button>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -1582,6 +1635,7 @@ body, .main-content {
                     <?php echo $isEn ? 'Filter by program and date interval to see how many members attended and each member\'s attendance repetition.' : 'መርሐ-ግብር እና የቀን ገደብ በመምረጥ ስንት አባላት እንደተሳተፉ እና የእያንዳንዱን አባል የመገኘት ድግግሞሽ ይመልከቱ።'; ?>
                 </p>
             </div>
+            <?php if (!$isVisitor || $visitorCanDownload): ?>
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-sm btn-wb-primary fw-bold" onclick="printProgramReport()">
                     <i class="bi bi-printer-fill me-1"></i> <?php echo $isEn ? 'Print / PDF' : 'PDF / አትም'; ?>
@@ -1590,6 +1644,7 @@ body, .main-content {
                     <i class="bi bi-file-earmark-excel-fill me-1"></i> <?php echo $isEn ? 'Excel Export' : 'Excel አውርድ'; ?>
                 </button>
             </div>
+            <?php endif; ?>
         </div>
 
         <div class="row g-2 align-items-end mb-3 p-3 bg-light border rounded-3">
@@ -1742,6 +1797,30 @@ body, .main-content {
 // Language config & dynamic translation dictionary
 const isEn = <?php echo $isEn ? 'true' : 'false'; ?>;
 const currentLang = '<?php echo $lang; ?>';
+const IS_VISITOR = <?php echo $isVisitor ? 'true' : 'false'; ?>;
+const VISITOR_CAN_DOWNLOAD = <?php echo $visitorCanDownload ? 'true' : 'false'; ?>;
+
+function logVisitorActivity(activity, details, referenceId = null) {
+    if (!IS_VISITOR) return;
+    try {
+        fetch('api/visitors.php?action=log-activity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activity, details, reference_id: referenceId })
+        }).catch(() => {});
+    } catch (e) {}
+}
+
+function guardVisitorDownload(reportLabel) {
+    if (IS_VISITOR && !VISITOR_CAN_DOWNLOAD) {
+        showAlert(isEn ? 'Downloading/printing reports is disabled for your Visitor account by the Administrator.' : 'ሪፖርት ማውረድ/ማተም በዋና አስተዳዳሪ ተገድቧል።', 'warning');
+        return false;
+    }
+    if (IS_VISITOR) {
+        logVisitorActivity('VISITOR_DOWNLOAD_REPORT', `Visitor downloaded/printed: ${reportLabel}`);
+    }
+    return true;
+}
 
 // Global topbar language switcher
 window.setLanguage = function(selectedLang) {
@@ -2600,6 +2679,10 @@ function resetMarking() {
 
 // Save bulk attendance with dual dates
 async function saveAttendanceSheet() {
+    if (IS_VISITOR) {
+        showAlert(isEn ? 'Visitors cannot mark or save attendance.' : 'ጎብኚዎች አቴንዳንስ መሙላት አይችሉም።', 'danger');
+        return;
+    }
     let d = document.getElementById("attDate").value.trim();
     let dGC = document.getElementById("attDateGC").value.trim();
     let type = document.getElementById("attProgramType").value;
@@ -2736,6 +2819,7 @@ async function refreshDashboardData() {
 
 // Export Program Summary to CSV
 function exportDashboardSummaryCSV() {
+    if (!guardVisitorDownload('Dashboard Summary Excel')) return;
     const table = document.getElementById("dashProgramSummaryTable");
     if (!table) return;
 
@@ -2853,6 +2937,8 @@ function calculateDashboardStats() {
     let progChartLabels = [];
     let progChartRates = [];
 
+    let sumProgTotal = 0, sumProgPres = 0, sumProgLeave = 0, sumProgAbs = 0;
+
     programsList.forEach(p => {
         let pRecs = attendanceRecords.filter(r => (r.program_type || '').includes(p.key));
         let pPres = pRecs.filter(r => r.status === 'Present' || r.status === 'P').length;
@@ -2860,6 +2946,11 @@ function calculateDashboardStats() {
         let pAbs = pRecs.filter(r => r.status === 'Absent' || r.status === 'A').length;
         let pTotal = pPres + pLeave + pAbs;
         let pRate = pTotal > 0 ? Math.round(((pPres + pLeave) / pTotal) * 100) : 0;
+
+        sumProgTotal += pTotal;
+        sumProgPres  += pPres;
+        sumProgLeave += pLeave;
+        sumProgAbs   += pAbs;
 
         progChartLabels.push(p.name);
         progChartRates.push(pRate);
@@ -2886,6 +2977,22 @@ function calculateDashboardStats() {
             </tr>
         `;
     });
+
+    const sumProgRate = sumProgTotal > 0 ? Math.round(((sumProgPres + sumProgLeave) / sumProgTotal) * 100) : 0;
+    const sumBadgeClass = sumProgRate >= 75 ? "bg-success" : (sumProgRate >= 50 ? "bg-warning text-dark" : (sumProgTotal === 0 ? "bg-secondary" : "bg-danger"));
+    const sumBadgeLabel = sumProgRate >= 75 ? (isEn ? "High" : "ከፍተኛ") : (sumProgRate >= 50 ? (isEn ? "Medium" : "መካከለኛ") : (sumProgTotal === 0 ? (isEn ? "No Data" : "መረጃ የለም") : (isEn ? "Low" : "ዝቅተኛ")));
+
+    progSummaryHtml += `
+        <tr style="background:#f5eedc; font-weight:700; border-top:2px solid #8B4513;">
+            <td>${isEn ? 'Total' : 'ጠቅላላ (Total)'}</td>
+            <td class="text-center">${sumProgTotal}</td>
+            <td class="text-center text-success">${sumProgPres}</td>
+            <td class="text-center text-warning" style="color:#d97706 !important;">${sumProgLeave}</td>
+            <td class="text-center text-danger">${sumProgAbs}</td>
+            <td class="text-center">${sumProgRate}%</td>
+            <td class="text-center"><span class="badge ${sumBadgeClass}">${sumBadgeLabel}</span></td>
+        </tr>
+    `;
 
     const tbody = document.getElementById("dashProgramSummaryTbody");
     if (tbody) tbody.innerHTML = progSummaryHtml;
@@ -3249,6 +3356,9 @@ function showIndividualStudentStats(studentId) {
     currentlySelectedPartStudentId = studentId;
     let s = allStudents.find(x => x.id === studentId);
     if (!s) return;
+    if (IS_VISITOR) {
+        logVisitorActivity('VISITOR_VIEW_PROFILE', `Visitor viewed attendance profile: ${s.full_name || s.name} (${s.id})`, s.id);
+    }
 
     let listContainer = document.getElementById("partStatsNamesListContainer");
     if (listContainer) listContainer.style.display = "none";
@@ -3341,6 +3451,7 @@ function showIndividualStudentStats(studentId) {
         });
     });
 
+    let overallAbsent = overallTotal > (overallPresent + overallLeave) ? overallTotal - (overallPresent + overallLeave) : 0;
     let overallRate = overallTotal > 0 ? Math.round(((overallPresent + overallLeave) / overallTotal) * 100) : 0;
     let overallLevel = overallRate >= 75 ? T.levelHigh : (overallRate >= 50 ? T.levelMedium : T.levelLow);
     let isInactive = s.reason && s.reason !== "የለም" && s.reason !== "";
@@ -3393,7 +3504,19 @@ function showIndividualStudentStats(studentId) {
         `;
     });
 
-    tableHtml += `</tbody></table>`;
+    tableHtml += `</tbody>
+        <tfoot>
+            <tr style="background:#f5eedc; font-weight:700; border-top:2px solid #8B4513;">
+                <td>${isEn ? 'Total' : 'ጠቅላላ (Total)'}</td>
+                <td style="text-align:center;">${overallTotal}${T.daysSuffix}</td>
+                <td style="text-align:center;" class="text-success">${overallPresent}${T.daysSuffix}</td>
+                <td style="text-align:center;" class="text-danger">${overallAbsent}${T.daysSuffix}</td>
+                <td style="text-align:center;" class="text-warning">${overallLeave}${T.daysSuffix}</td>
+                <td style="text-align:center;">${overallRate}%</td>
+                <td style="text-align:center;">${overallLevel}</td>
+            </tr>
+        </tfoot>
+    </table>`;
 
     let rangeEmptyNotice = (overallTotal === 0 && (fromJDN || toJDN)) ? `
         <div class="alert alert-warning py-2 px-3 small d-flex justify-content-between align-items-center mb-3">
@@ -3462,6 +3585,7 @@ function closePartStatsModal() {
 }
 
 function downloadIndividualStatsExcel() {
+    if (!guardVisitorDownload('Individual Attendance Stats Excel')) return;
     let s = allStudents.find(x => x.id === currentlySelectedPartStudentId);
     let table = document.getElementById("individualStatsTable");
     if (!table || !s) return;
@@ -3566,12 +3690,13 @@ function openEngagementLevelReportMenu(containerId) {
                     <button type="button" class="btn btn-sm btn-outline-primary" onclick="refreshEngagementData()" title="${isEn ? 'Refresh' : 'አድስ'}">
                         <i class="bi bi-arrow-repeat"></i> ${isEn ? 'Refresh' : 'አድስ'}
                     </button>
+                    ${(!IS_VISITOR || VISITOR_CAN_DOWNLOAD) ? `
                     <button type="button" class="btn btn-sm btn-primary" onclick="printEngagementReportDirect()">
                         <i class="bi bi-printer"></i> ${isEn ? 'Print' : 'አትም'}
                     </button>
                     <button type="button" class="btn btn-sm btn-success" onclick="downloadEngagementExcelDirect()">
                         <i class="bi bi-file-earmark-excel"></i> ${isEn ? 'Excel' : 'ኤክሴል'}
-                    </button>
+                    </button>` : ''}
                 </div>
             </div>
 
@@ -3803,9 +3928,9 @@ function renderEngagementList() {
                         <button type="button" onclick="viewStudentHistoryDirect('${s.id}')" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View History' : 'የአቴንዳንስ ታሪክ'}">
                             <i class="bi bi-clock-history"></i> ${isEn ? 'History' : 'ታሪክ'}
                         </button>
-                        <a href="member-profile.php?id=${encodeURIComponent(s.id)}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View Profile' : 'ማኅደር'}">
+                        ${!IS_VISITOR ? `<a href="member-profile.php?id=${encodeURIComponent(s.id)}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View Profile' : 'ማኅደር'}">
                             <i class="bi bi-person"></i>
-                        </a>
+                        </a>` : ''}
                     </div>
                 </td>
             </tr>
@@ -3843,6 +3968,7 @@ function printEngagementReportDirect() {
 }
 
 function downloadEngagementExcelDirect() {
+    if (!guardVisitorDownload('Engagement Report Excel')) return;
     let table = document.getElementById("engagementFinalTable");
     if (!table) return;
 
@@ -4146,9 +4272,9 @@ function renderAbsenceAlertsTable() {
                         <button type="button" onclick="viewStudentHistoryDirect('${s.id}')" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View History' : 'የአቴንዳንስ ታሪክ'}">
                             <i class="bi bi-clock-history"></i> ${isEn ? 'History' : 'ታሪክ'}
                         </button>
-                        <a href="member-profile.php?id=${encodeURIComponent(s.id)}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View Profile' : 'ማኅደር'}">
+                        ${!IS_VISITOR ? `<a href="member-profile.php?id=${encodeURIComponent(s.id)}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px;" title="${isEn ? 'View Profile' : 'ማኅደር'}">
                             <i class="bi bi-person"></i>
-                        </a>
+                        </a>` : ''}
                     </div>
                 </td>
             </tr>
@@ -4176,6 +4302,7 @@ function printAbsenceAlertsReport() {
 }
 
 function triggerPrint(htmlContent) {
+    if (!guardVisitorDownload('Printable Attendance Report')) return;
     let printArea = document.getElementById("printArea");
     if (!printArea) {
         printArea = document.createElement("div");
@@ -4407,6 +4534,7 @@ function printRangeSearchReport() {
 }
 
 function downloadRangeSearchExcel() {
+    if (!guardVisitorDownload('Attendance Range Search Excel')) return;
     let tbl = document.querySelector("#rangeTableContainer table");
     if (!tbl) return;
 
@@ -4616,6 +4744,16 @@ function generateProgramReport() {
                     `;
                 }).join('')}
             </tbody>
+            <tfoot>
+                <tr style="background:#f5eedc; font-weight:700; border-top:2px solid #8B4513;">
+                    <td colspan="5">${isEn ? 'Total' : 'ጠቅላላ (Total)'} (${lastProgramReportRows.length})</td>
+                    <td class="text-center">${totalSessionsHeld}</td>
+                    <td class="text-center text-success">${totalPresent}</td>
+                    <td class="text-center text-warning">${totalLeave}</td>
+                    <td class="text-center text-danger">${totalAbsent}</td>
+                    <td class="text-center">${(totalPresent + totalLeave + totalAbsent) > 0 ? Math.round(((totalPresent + totalLeave) / (totalPresent + totalLeave + totalAbsent)) * 100) : 0}%</td>
+                </tr>
+            </tfoot>
         </table>
     `;
     container.innerHTML = html;
@@ -4672,6 +4810,7 @@ function printProgramReport() {
 }
 
 function downloadProgramReportExcel() {
+    if (!guardVisitorDownload('Program Attendance Report Excel')) return;
     const tbl = document.getElementById("progRepTable");
     if (!tbl) {
         showAlert(isEn ? "No data to export!" : "ለማውረድ ምንም መረጃ የለም!", "warning");

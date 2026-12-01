@@ -10,6 +10,7 @@ use App\Middleware\Auth;
 use App\Config\Database;
 
 $user    = Auth::requireLogin();
+Auth::rejectVisitor();
 $db      = Database::getInstance()->getConnection();
 $isAdmin = ($user['user_role'] === 'ADMIN');
 $isHR    = ($user['user_role'] === 'HR_OFFICER');
@@ -2107,7 +2108,7 @@ async function submitEditAllMember(e) {
 <!-- =====================================================================
      EDIT ALL MEMBER INFORMATION MODAL (ADMIN / HR)
 ====================================================================== -->
-<div class="modal fade" id="editAllMemberModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="editAllMemberModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-height: 90vh;">
         <form id="editAllMemberForm" onsubmit="submitEditAllMember(event)" class="modal-content d-flex flex-column" style="border-radius: 14px; border:none; box-shadow: 0 12px 35px rgba(0,0,0,0.2); max-height: 90vh; overflow: hidden;">
             <div class="modal-header flex-shrink-0" style="background: var(--wb-primary-light); border-bottom: 2px solid var(--wb-primary);">
@@ -2362,7 +2363,7 @@ async function submitEditAllMember(e) {
 
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-danger">✝️ <?php echo $isEn ? 'Date of Passing (If Deceased - E.C.)' : 'ያረፉበት ቀን (አባሉ በእረፍተ ስጋ ከሆነ - ኢ.ዘ.አ)'; ?></label>
-                                <input type="text" name="deceased_date_eth" class="form-control form-control-sm bg-light" value="<?php echo htmlspecialchars($member['deceased_date_eth'] ?? ''); ?>" placeholder="ምሳሌ፡ ጥቅምት 12 ቀን 2017 ዓ.ም">
+                                <input type="text" name="deceased_date_eth" data-ec-datepicker="1" class="form-control form-control-sm bg-light" value="<?php echo htmlspecialchars($member['deceased_date_eth'] ?? ''); ?>" placeholder="ምሳሌ፡ 2019-03-15 (ዓ.ም)">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-secondary"><?php echo $isEn ? 'Memorial / Passing Notes' : 'የመታሰቢያ ወይም የእረፍት ማስታወሻ'; ?></label>

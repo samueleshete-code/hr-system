@@ -10,6 +10,7 @@ use App\Middleware\Auth;
 use App\Config\Database;
 
 $user = Auth::requireLogin();
+Auth::rejectVisitor();
 $db   = Database::getInstance()->getConnection();
 
 $forbiddenMsg = '';

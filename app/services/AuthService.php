@@ -208,6 +208,109 @@ class AuthService
     }
 
     /**
+     * Ensure visitors table exists
+     */
+    public function ensureVisitorsTable(): void
+    {
+        try {
+            $this->db->exec("CREATE TABLE IF NOT EXISTS visitors (
+                id VARCHAR(64) PRIMARY KEY,
+                full_name VARCHAR(150) NOT NULL,
+                username VARCHAR(120) NOT NULL UNIQUE,
+                phone VARCHAR(40) NULL,
+                notes VARCHAR(255) NULL,
+                password_hash VARCHAR(255) NOT NULL,
+                status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+                can_view_attendance TINYINT(1) NOT NULL DEFAULT 1,
+                can_download_report TINYINT(1) NOT NULL DEFAULT 1,
+                created_by VARCHAR(64) NULL,
+                last_login_at DATETIME NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        } catch (\Exception $e) {
+            error_log("Visitors table ensure error: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Authenticate Visitor user (by username or email)
+     *
+     * @param string $identifier Username or email
+     * @param string $password Plain text password
+     * @return array|null User data if successful, null if failed
+     */
+    public function loginVisitor($identifier, $password)
+    {
+        try {
+            $this->ensureVisitorsTable();
+            $sql = "SELECT id, full_name, username, phone, notes, password_hash, status, can_view_attendance, can_download_report
+                    FROM visitors
+                    WHERE LOWER(username) = LOWER(?) AND status = 'Active'
+                    LIMIT 1";
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([trim((string)$identifier)]);
+            $visitor = $stmt->fetch();
+
+            if ($visitor && $this->verifyPassword($password, $visitor['password_hash'])) {
+                session_regenerate_id(true);
+
+                $_SESSION['user_id']       = $visitor['id'];
+                $_SESSION['user_name']     = $visitor['full_name'];
+                $_SESSION['user_email']    = $visitor['username'];
+                $_SESSION['user_username'] = $visitor['username'];
+                $_SESSION['user_role']     = 'VISITOR';
+                $_SESSION['user_phone']    = $visitor['phone'] ?? '';
+                $_SESSION['permissions']   = [];
+                $_SESSION['visitor_permissions'] = [
+                    'attendance.view'     => (bool)$visitor['can_view_attendance'],
+                    'attendance.download' => (bool)$visitor['can_download_report'],
+                ];
+                $_SESSION['login_time']    = time();
+                $_SESSION['last_activity'] = time();
+
+                try {
+                    $this->db->prepare("UPDATE visitors SET last_login_at = NOW() WHERE id = ?")->execute([$visitor['id']]);
+                } catch (\Exception $e) {}
+
+                try {
+                    $this->logAudit('LOGIN', $visitor['id'], 'VISITOR', "Visitor login: {$visitor['full_name']} ({$visitor['username']})", $_SERVER['REMOTE_ADDR'] ?? 'unknown', $visitor['id']);
+                } catch (\Exception $e) {}
+
+                return [
+                    'id'       => $visitor['id'],
+                    'name'     => $visitor['full_name'],
+                    'role'     => 'VISITOR',
+                    'email'    => $visitor['username'],
+                    'username' => $visitor['username'],
+                    'phone'    => $visitor['phone'] ?? '',
+                ];
+            }
+
+            return null;
+        } catch (\Exception $e) {
+            error_log("Visitor login error: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Fetch live Visitor record & activity permissions
+     */
+    public function getVisitorById(string $visitorId): ?array
+    {
+        try {
+            $this->ensureVisitorsTable();
+            $stmt = $this->db->prepare("SELECT id, full_name, username, phone, status, can_view_attendance, can_download_report FROM visitors WHERE id = ? LIMIT 1");
+            $stmt->execute([$visitorId]);
+            $row = $stmt->fetch();
+            return $row ?: null;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /**
      * Get HR officer permissions
      * 
      * @param string $hrId HR officer ID
@@ -241,15 +344,32 @@ class AuthService
      */
     public function hasPermission($permissionKey)
     {
+        $role = $_SESSION['user_role'] ?? null;
+
         // Admin has all permissions
-        if ($_SESSION['user_role'] ?? null === 'ADMIN') {
+        if ($role === 'ADMIN') {
             return true;
         }
 
         // Check HR permissions
-        if ($_SESSION['user_role'] ?? null === 'HR_OFFICER') {
+        if ($role === 'HR_OFFICER') {
             $permissions = $_SESSION['permissions'] ?? [];
             return $permissions[$permissionKey] ?? false;
+        }
+
+        // Check Visitor permissions (live from DB)
+        if ($role === 'VISITOR') {
+            $visitor = $this->getVisitorById((string)($_SESSION['user_id'] ?? ''));
+            if (!$visitor || ($visitor['status'] ?? '') !== 'Active') {
+                return false;
+            }
+            if ($permissionKey === 'attendance.view') {
+                return (bool)$visitor['can_view_attendance'];
+            }
+            if ($permissionKey === 'attendance.download') {
+                return (bool)$visitor['can_download_report'];
+            }
+            return false;
         }
 
         return false;
@@ -400,6 +520,8 @@ class AuthService
         try {
             if ($userRole === 'ADMIN') {
                 $table = 'admin_accounts';
+            } elseif ($userRole === 'VISITOR') {
+                $table = 'visitors';
             } else {
                 $table = 'hr_officers';
             }

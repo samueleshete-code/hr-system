@@ -78,6 +78,43 @@ try {
         exit;
     }
 
+    // Strict Visitor Access Enforcement: read & export only (never set/modify/delete attendance)
+    if (($user['user_role'] ?? '') === 'VISITOR') {
+        $visPerms = $_SESSION['visitor_permissions'] ?? ['attendance.view' => false, 'attendance.download' => false];
+        $canView  = !empty($visPerms['attendance.view']);
+        $canDl    = !empty($visPerms['attendance.download']);
+
+        $blockedForVisitor = in_array($action, ['mark', 'bulk', 'record'], true)
+            || ($action === 'alerts' && $_SERVER['REQUEST_METHOD'] !== 'GET')
+            || $_SERVER['REQUEST_METHOD'] !== 'GET';
+
+        if ($blockedForVisitor) {
+            http_response_code(403);
+            sendError('Visitors are not permitted to mark, modify, or delete attendance records.', 403);
+            exit;
+        }
+        if ($action === 'export') {
+            if (!$canDl) {
+                http_response_code(403);
+                sendError('Report downloading is disabled for your Visitor account.', 403);
+                exit;
+            }
+            try {
+                (new \App\Services\AuthService())->logAudit(
+                    'VISITOR_DOWNLOAD_REPORT',
+                    $user['user_id'],
+                    'VISITOR',
+                    'Visitor exported attendance report via API',
+                    $_SERVER['REMOTE_ADDR'] ?? 'unknown'
+                );
+            } catch (\Exception $ex) {}
+        } elseif (!$canView) {
+            http_response_code(403);
+            sendError('Attendance viewing is disabled for your Visitor account.', 403);
+            exit;
+        }
+    }
+
     switch ($action) {
         // Marking attendance
         case 'mark':
